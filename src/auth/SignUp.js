@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import data from "../shared/data";
+import api from "./api";
 import "./SignIn.css";
 import "./SignUp.css";
 
@@ -18,7 +18,7 @@ function SignUp() {
       capacity: ""
    });
    const [errors, setErrors] = useState({});
-   const [createdEmail, setCreatedEmail] = useState("");
+   const [created, setCreated] = useState(null);
    const [message, setMessage] = useState("");
 
    function handleChange(event) {
@@ -31,7 +31,7 @@ function SignUp() {
    setInputs(values => ({...values, offerSeats: !values.offerSeats}));
 }
 
-   function handleSubmit(event) {
+   async function handleSubmit(event) {
       event.preventDefault();
       const name = inputs.name.trim();
       const email = inputs.email.trim().toLowerCase();
@@ -44,9 +44,6 @@ function SignUp() {
 
       if (!/^[^\s@]+@kfupm\.edu\.sa$/.test(email)) {
          newErrors.email = "Use your KFUPM email address (…@kfupm.edu.sa).";
-      }
-      else if (data.users.find(e => e.email.toLowerCase() === email)) {
-         newErrors.email = "An account with this email already exists — sign in instead.";
       }
 
       if (inputs.password.length < 8) {
@@ -76,9 +73,6 @@ function SignUp() {
          if (!/^[0-9]{1,4}[A-Z]{3}$/.test(plate)) {
             newErrors.plate = "Enter the plate as 1–4 digits and 3 letters.";
          }
-         else if (data.users.find(e => e.vehicle && e.vehicle.plate === plate)) {
-            newErrors.plate = "This plate is already registered to another account.";
-         }
          if (!/^[1-7]$/.test(inputs.capacity)) {
             newErrors.capacity = "Capacity must be a whole number from 1 to 7.";
          }
@@ -92,34 +86,38 @@ function SignUp() {
       }
       setMessage("");
 
-      data.users.push({
-         id: "u" + Date.now(),
+      const result = await api.request("POST", "/auth/signup", {
          name: name,
          email: email,
          password: inputs.password,
-         role: "user",
-         verified: false,
-         status: "active",
-         vehicleStatus: inputs.offerSeats ? "pending" : "none",
+         offerSeats: inputs.offerSeats,
          vehicle: inputs.offerSeats ? {
             make: inputs.make.trim(),
             model: inputs.model.trim(),
             colour: inputs.colour.trim(),
             plate: plate,
             capacity: Number(inputs.capacity)
-         } : null,
-         schedule: [],
-         verifySentAt: Date.now()
+         } : null
       });
-      setCreatedEmail(email);
+      if (!result.ok) {
+         setErrors(result.data.fields || {});
+         setMessage(result.data.error);
+         return;
+      }
+      setCreated({
+         email: email,
+         token: result.data.verifyToken,
+         vehicle: inputs.offerSeats
+      });
    }
 
-   if (createdEmail) {
+   if (created) {
       return (
          <div className="auth-card">
             <h1>Account created</h1>
-            <p className="auth-muted">We sent a verification link to {createdEmail}.</p>
-            <Link className="auth-link-button" to={`/account/check-inbox?email=${createdEmail}`}>Continue</Link>
+            <p className="auth-muted">We sent a verification link to {created.email}.</p>
+            <Link className="auth-link-button"
+               to={"/account/check-inbox?email=" + created.email + "&token=" + created.token + (created.vehicle ? "&vehicle=pending" : "")}>Continue</Link>
          </div>
       );
    }

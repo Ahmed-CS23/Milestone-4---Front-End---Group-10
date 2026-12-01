@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import data from "../shared/data";
 import NavBar from "../shared/NavBar";
 import formatDate from "./dates";
+import api from "./api";
 import "./SignIn.css";
 import "./SignUp.css";
 import "./Account.css";
@@ -19,7 +20,25 @@ const icons = {
 
 function Notifications() {
    const [tab, setTab] = useState("all");
-   const [changes, setChanges] = useState(0);
+   const [all, setAll] = useState([]);
+   const [error, setError] = useState("");
+
+   async function loadNotifications() {
+      const result = await api.request("GET", "/notifications");
+      if (result.ok) {
+         setAll(result.data.notifications);
+         setError("");
+      }
+      else {
+         setError(result.data.error);
+      }
+   }
+
+   useEffect(() => {
+      if (data.session.userId) {
+         loadNotifications();
+      }
+   }, []);
 
    if (!data.session.userId) {
       return (
@@ -31,21 +50,19 @@ function Notifications() {
       );
    }
 
-   const all = data.notifications.filter(n => n.userId === data.session.userId);
-   all.sort((a, b) => (a.date < b.date ? 1 : -1));
    const unread = all.filter(n => !n.read);
    const shown = tab === "all" ? all : unread;
 
-   function markAllRead() {
-      for (let i = 0; i < all.length; i++) {
-         all[i].read = true;
-      }
-      setChanges(changes + 1);
+   async function markAllRead() {
+      await api.request("PATCH", "/notifications/read-all");
+      loadNotifications();
    }
 
-   function markOneRead(notification) {
-      notification.read = true;
-      setChanges(changes + 1);
+   async function markOneRead(notification) {
+      if (!notification.read) {
+         await api.request("PATCH", "/notifications/" + notification.id + "/read");
+         loadNotifications();
+      }
    }
 
    function rowContent(n) {
@@ -67,6 +84,8 @@ function Notifications() {
          <NavBar />
          <div className="auth-card">
             <h1>Notifications</h1>
+
+            {error && <p className="auth-alert" role="alert">{error}</p>}
 
             <div className="notif-tabs">
                <button type="button" className={tab === "all" ? "notif-tab notif-tab-on" : "notif-tab"}

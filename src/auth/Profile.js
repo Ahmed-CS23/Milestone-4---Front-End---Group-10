@@ -1,8 +1,10 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import data from "../shared/data";
 import NavBar from "../shared/NavBar";
 import names from "./names";
 import formatDate from "./dates";
+import api from "./api";
 import "./SignIn.css";
 import "./SignUp.css";
 import "./Account.css";
@@ -10,7 +12,26 @@ import "./Profile.css";
 
 function Profile() {
    const { userId } = useParams();
-   const person = data.users.find(u => u.id === userId && u.role === "user");
+   const [person, setPerson] = useState(null);
+   const [error, setError] = useState("");
+
+   useEffect(() => {
+      async function loadProfile() {
+         setPerson(null);
+         setError("");
+         const result = await api.request("GET", "/users/" + userId);
+         if (result.ok) {
+            setPerson(result.data);
+         }
+         else {
+            setError(result.data.error);
+         }
+      }
+
+      if (data.session.userId) {
+         loadProfile();
+      }
+   }, [userId]);
 
    if (!data.session.userId) {
       return (
@@ -22,48 +43,33 @@ function Profile() {
       );
    }
 
-   if (!person) {
+   if (error) {
       return (
          <div>
             <NavBar />
             <div className="auth-card">
                <h1>Profile not found</h1>
-               <p className="auth-muted">This user doesn’t exist or is no longer available.</p>
+               <p className="auth-muted">{error}</p>
                <Link className="auth-link-button" to="/rider">Find a ride</Link>
             </div>
          </div>
       );
    }
 
-   const ratings = data.ratings.filter(r => r.toId === person.id && !r.deleted);
-   ratings.sort((a, b) => (a.date < b.date ? 1 : -1));
-   let total = 0;
-   for (let i = 0; i < ratings.length; i++) {
-      total = total + ratings[i].stars;
-   }
-   let average = "–";
-   if (ratings.length > 0) {
-      average = Math.round((total / ratings.length) * 10) / 10;
-   }
-
-   const tripsDriven = data.trips.filter(t => t.driverId === person.id && t.status === "completed").length;
-   const tripsRidden = data.bookings.filter(b => b.riderId === person.id && b.status === "completed").length;
-   const lateCancellations = data.bookings.filter(b => b.riderId === person.id &&
-      b.status === "cancelled" && b.late).length;
-
-   let roleText = "Rider";
-   if (person.vehicleStatus === "approved") {
-      roleText = "Driver and rider";
+   if (!person) {
+      return (
+         <div>
+            <NavBar />
+            <div className="auth-card">
+               <p className="auth-muted">Loading profile…</p>
+            </div>
+         </div>
+      );
    }
 
-   function reviewerRole(rating) {
-      const trip = data.trips.find(t => t.id === rating.tripId);
-      if (trip && trip.driverId === rating.fromId) {
-         return "Driver";
-      }
-      return "Rider";
-   }
-
+   const ratings = person.reviews;
+   const average = person.stats.rating === null ? "–" : person.stats.rating;
+   const roleText = person.isDriver ? "Driver and rider" : "Rider";
 
    const isMe = person.id === data.session.userId;
 
@@ -89,15 +95,15 @@ function Profile() {
                </div>
                <div>
                   <p className="auth-hint">Completed trips</p>
-                  <p className="account-number">{tripsDriven + tripsRidden}</p>
+                  <p className="account-number">{person.stats.completedTrips}</p>
                </div>
                <div>
                   <p className="auth-hint">Late cancellations</p>
-                  <p className="account-number">{lateCancellations}</p>
+                  <p className="account-number">{person.stats.lateCancellations}</p>
                </div>
             </div>
 
-            {person.vehicleStatus === "approved" && person.vehicle && (
+            {person.vehicle && (
                <div className="account-box">
                   <h2>Vehicle</h2>
                   <p className="account-left">{person.vehicle.make} {person.vehicle.model} · {person.vehicle.colour}</p>
@@ -110,7 +116,7 @@ function Profile() {
                   <h2>{roleText === "Rider" ? "Reviews from drivers" : "Reviews"}</h2>
                   {ratings.map(r => (
                      <div key={r.id} className="profile-review">
-                        <p>★ {r.stars} · {reviewerRole(r)} · {formatDate(r.date)}</p>
+                        <p>★ {r.stars} · {r.fromRole} · {formatDate(r.date)}</p>
                         {r.review && <p className="auth-muted account-left">“{r.review}”</p>}
                      </div>
                   ))}
