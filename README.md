@@ -158,7 +158,7 @@ Authorization: Bearer <token>
 | 429 | Too many requests (resending a link within 60 seconds) |
 | 500 | Server error |
 
-Postman collections are in `server/postman/` (`accounts.json`, `rider.json`, `driver.json`, `admin.json`). Import one into Postman, run `npm run seed`, then run the collection.
+Postman collections are in `server/postman/` (`accounts.json`, `rider.json`, `driver.json`, `admin.json`). Import one into Postman. Run `npm run seed` in `server/` before **each** run of a collection, because the tests change the data (for example, a report can only be sent once).
 
 ### Routes
 
