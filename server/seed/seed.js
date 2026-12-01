@@ -33,7 +33,9 @@ async function seed() {
       await mongoose.connection.collection(name).insertMany(sampleData[name].map(withMongoId));
    }
 
-   const soon = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().substring(0, 16);
+   const DAY = 24 * 60 * 60 * 1000;
+   const later = new Date(Date.now() + 2 * DAY - new Date().getTimezoneOffset() * 60000);
+   const soon = later.toISOString().substring(0, 16);
    await mongoose.connection.collection("trips").insertOne({
       _id: "t4", driverId: "u2", origin: "Al-Rakah", destination: "KFUPM Gate 2", pickup: "Pharmacy corner",
       departure: soon, seats: 3, seatsLeft: 2, note: "", status: "open"
@@ -47,7 +49,7 @@ async function seed() {
 
    await User.updateOne({ _id: "u5" }, { verifyToken: "expired-demo", verifySentAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) });
 
-   const empty = ["ratings", "reports"];
+   const empty = ["ratings", "reports", "creditApprovals", "auditLog", "alerts"];
    for (let i = 0; i < empty.length; i++) {
       await mongoose.connection.collection(empty[i]).deleteMany({});
    }
