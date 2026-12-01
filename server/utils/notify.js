@@ -13,4 +13,4 @@ async function createNotification(userId, type, title, text, link) {
    });
 }
 
-module.exports = createNotification;
+module.exports = { createNotification };
