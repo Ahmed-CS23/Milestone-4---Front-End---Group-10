@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "UniRide back-end (Express + MongoDB)",
   "main": "server.js",
+  "engines": { "node": ">=20.19.0" },
   "scripts": {
     "start": "node server.js",
     "seed": "node seed/seed.js"

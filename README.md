@@ -8,7 +8,7 @@ Figma reference: https://www.figma.com/proto/LeH2fHKTJn8vSuiLRa2ySG/UniRide?page
 
 ## Setup and installation
 
-Requires [Node.js](https://nodejs.org) (version 18 or newer), Git, and MongoDB: either a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster or [MongoDB Community Server](https://www.mongodb.com/try/download/community) on your computer.
+Requires [Node.js](https://nodejs.org) (version 20.19 or newer), Git, and MongoDB: either a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster or [MongoDB Community Server](https://www.mongodb.com/try/download/community) on your computer.
 
 ### 1. Get the code
 
