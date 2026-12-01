@@ -169,7 +169,8 @@ Postman collections are in `server/postman/` (`accounts.json`, `rider.json`, `dr
 | POST | `/auth/signup` | – | Create an account |
 | POST | `/auth/verify` | – | Verify the email; adds 2 starting credits |
 | POST | `/auth/resend` | – | Send a new verification link |
-| POST | `/auth/signin` | – | Sign in |
+| POST | `/auth/signin` | – | Sign in (riders and drivers) |
+| POST | `/auth/admin/signin` | – | Administrator sign in |
 | POST | `/auth/signout` | 🔒 | Sign out |
 | GET | `/auth/me` | 🔒 | Current user |
 | GET | `/users/:id` | 🔒 | Public profile, stats and reviews |
@@ -282,7 +283,9 @@ Errors: `400` no email, `404` account not found, `409` already verified, `429` `
 
 `200` → `{ "user": { "id": "u3", "name": "Majed O.", … }, "token": "eyJhbGciOi…" }` (the token is valid for 1 day)
 
-Errors: `400` empty field, `401` `"Email or password is incorrect."`, `403` `"Verify your email before signing in."` or `"Your account is suspended."`
+`POST /auth/admin/signin` takes the same body and only accepts administrator accounts.
+
+Errors: `400` empty field, `401` `"Email or password is incorrect."` (also for the wrong account type), `403` `"Verify your email before signing in."` or `"Your account is suspended."`
 
 #### POST /auth/signout 🔒 and GET /auth/me 🔒
 
@@ -364,7 +367,7 @@ Errors: `400` empty message, more than 500 characters, or driver without `?with=
 
 `201` → `{ "report": { "id": "R-1001", "subjectId": "u2", "tripId": "t1", "category": "Unsafe driving", "status": "open", "date": "2026-11-30" } }`
 
-Errors: `400` invalid fields or reporting yourself, `404` user or trip not found, `409` you already have an open report about this user (for this trip).
+Errors: `400` invalid fields or reporting yourself, `403` you and this user were not both on the trip, `404` user or trip not found, `409` you already have an open report about this user (for this trip).
 
 ## Dependencies and frameworks
 
