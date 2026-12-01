@@ -26,6 +26,20 @@ async function createReport(req, res) {
    const details = typeof body.details === "string" ? body.details.trim() : "";
    const reports = mongoose.connection.collection("reports");
 
+   const fields = {};
+   if (subjectId === "") {
+      fields.subjectId = "Choose who you are reporting.";
+   }
+   if (!categories.includes(category)) {
+      fields.category = "Choose what happened.";
+   }
+   if (details.length < 10 || details.length > 500) {
+      fields.details = "Describe what happened in 10–500 characters (" + details.length + "/500).";
+   }
+   if (Object.keys(fields).length > 0) {
+      return res.status(400).json({ error: "Report not submitted", fields: fields });
+   }
+
    const subject = await User.findOne({ _id: subjectId, role: "user" });
    if (!subject) {
       return res.status(404).json({ error: "User not found." });
@@ -36,20 +50,12 @@ async function createReport(req, res) {
 
    if (tripId) {
       const trip = await mongoose.connection.collection("trips").findOne({ _id: tripId });
-      if (!trip || !(await wasOnTrip(trip, req.user._id)) || !(await wasOnTrip(trip, subject._id))) {
-         return res.status(404).json({ error: "You can only link a trip that you and this user were both on." });
+      if (!trip) {
+         return res.status(404).json({ error: "Trip not found." });
       }
-   }
-
-   const fields = {};
-   if (!categories.includes(category)) {
-      fields.category = "Choose what happened.";
-   }
-   if (details.length < 10 || details.length > 500) {
-      fields.details = "Describe what happened in 10–500 characters (" + details.length + "/500).";
-   }
-   if (Object.keys(fields).length > 0) {
-      return res.status(400).json({ error: "Report not submitted", fields: fields });
+      if (!(await wasOnTrip(trip, req.user._id)) || !(await wasOnTrip(trip, subject._id))) {
+         return res.status(403).json({ error: "You can only link a trip that you and this user were both on." });
+      }
    }
 
    const duplicate = await reports.findOne({

@@ -28,11 +28,14 @@ async function getProfile(req, res) {
    const tripsRidden = await db.collection("bookings").countDocuments({ riderId: person._id, status: "completed" });
    const lateCancellations = await db.collection("bookings").countDocuments({ riderId: person._id, status: "cancelled", late: true });
 
+   const fromUsers = await User.find({ _id: { $in: ratings.map(r => r.fromId) } });
+   const trips = await db.collection("trips").find({ _id: { $in: ratings.map(r => r.tripId) } }).toArray();
+
    const reviews = [];
    for (let i = 0; i < ratings.length; i++) {
       const r = ratings[i];
-      const from = await User.findById(r.fromId);
-      const trip = await db.collection("trips").findOne({ _id: r.tripId });
+      const from = fromUsers.find(u => u._id === r.fromId);
+      const trip = trips.find(t => t._id === r.tripId);
       reviews.push({
          id: r._id,
          stars: r.stars,

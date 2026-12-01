@@ -149,7 +149,7 @@ async function resend(req, res) {
    res.json({ message: "A new link was sent. Open the newest link within 24 hours.", verifyToken: user.verifyToken });
 }
 
-async function signin(req, res) {
+async function signinAs(req, res, role) {
    const body = req.body || {};
    const email = text(body.email).toLowerCase();
    const password = typeof body.password === "string" ? body.password : "";
@@ -161,7 +161,7 @@ async function signin(req, res) {
       return res.status(400).json({ error: "Enter your password." });
    }
 
-   const user = await User.findOne({ email: email });
+   const user = await User.findOne({ email: email, role: role });
    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({ error: "Email or password is incorrect." });
    }
@@ -175,6 +175,14 @@ async function signin(req, res) {
    res.json({ user: user, token: makeToken(user) });
 }
 
+function signin(req, res) {
+   return signinAs(req, res, "user");
+}
+
+function adminSignin(req, res) {
+   return signinAs(req, res, "admin");
+}
+
 function signout(req, res) {
    res.json({ message: "Signed out." });
 }
@@ -183,4 +191,4 @@ function me(req, res) {
    res.json({ user: req.user });
 }
 
-module.exports = { signup, verify, resend, signin, signout, me };
+module.exports = { signup, verify, resend, signin, adminSignin, signout, me };
