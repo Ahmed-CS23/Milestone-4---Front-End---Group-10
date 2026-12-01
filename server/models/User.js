@@ -43,4 +43,9 @@ const userSchema = new mongoose.Schema({
    }
 });
 
+userSchema.index(
+   { "vehicle.plate": 1 },
+   { unique: true, partialFilterExpression: { "vehicle.plate": { $type: "string" } } }
+);
+
 module.exports = mongoose.model("User", userSchema);
