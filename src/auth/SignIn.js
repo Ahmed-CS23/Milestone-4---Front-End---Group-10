@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import data from "../shared/data";
+import api from "./api";
 import "./SignIn.css";
 
 function SignIn() {
@@ -15,7 +16,7 @@ function SignIn() {
       setInputs(values => ({...values, [name]: value}));
    }
 
-   function handleSubmit(event) {
+   async function handleSubmit(event) {
       event.preventDefault();
       const email = inputs.email.trim().toLowerCase();
       const password = inputs.password;
@@ -33,19 +34,18 @@ function SignIn() {
          return;
       }
 
-      const found = data.users.find(e => e.role === "user" && e.email.toLowerCase() === email);
-      if (!found || found.password !== password) {
+      const result = await api.request("POST", "/auth/signin", { email: email, password: password });
+      if (!result.ok) {
+         setMessage(result.data.error);
+      }
+      else if (result.data.user.role !== "user") {
          setMessage("Email or password is incorrect.");
       }
-      else if (!found.verified) {
-         setMessage("Verify your email before signing in.");
-      }
-      else if (found.status === "suspended") {
-         setMessage("Your account is suspended.");
-      }
       else {
-         data.session.userId = found.id;
-         setUser(found);
+         data.session.userId = result.data.user.id;
+         data.session.token = result.data.token;
+         api.saveUser(result.data.user);
+         setUser(result.data.user);
       }
    }
 

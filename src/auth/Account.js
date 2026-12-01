@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import data from "../shared/data";
 import NavBar from "../shared/NavBar";
 import names from "./names";
+import api from "./api";
 import "./SignIn.css";
 import "./SignUp.css";
 import "./Account.css";
@@ -69,7 +70,7 @@ function Account() {
       setEditing(true);
    }
 
-   function handleSubmit(event) {
+   async function handleSubmit(event) {
       event.preventDefault();
       const plate = inputs.plate.replace(/\s/g, "").toUpperCase();
       const newErrors = {};
@@ -86,9 +87,6 @@ function Account() {
       if (!/^[0-9]{1,4}[A-Z]{3}$/.test(plate)) {
          newErrors.plate = "Enter the plate as 1–4 digits and 3 letters.";
       }
-      else if (data.users.find(u => u.id !== user.id && u.vehicle && u.vehicle.plate === plate)) {
-         newErrors.plate = "This plate is already registered to another account.";
-      }
       if (!/^[1-7]$/.test(inputs.capacity)) {
          newErrors.capacity = "Capacity must be a whole number from 1 to 7.";
       }
@@ -98,21 +96,27 @@ function Account() {
          return;
       }
 
-      user.vehicle = {
+      const result = await api.request("PATCH", "/users/me/vehicle", {
          make: inputs.make.trim(),
          model: inputs.model.trim(),
          colour: inputs.colour.trim(),
          plate: plate,
          capacity: Number(inputs.capacity)
-      };
-      user.vehicleStatus = "pending";
-      user.rejectReason = "";
+      });
+      if (!result.ok) {
+         setErrors(result.data.fields || { plate: result.data.error });
+         return;
+      }
+
+      api.saveUser(result.data.user);
       setEditing(false);
       setMessage("Vehicle submitted for review. An administrator will check it.");
    }
 
-   function handleSignOut() {
+   async function handleSignOut() {
+      await api.request("POST", "/auth/signout");
       data.session.userId = null;
+      data.session.token = null;
       setSignedOut(true);
    }
 

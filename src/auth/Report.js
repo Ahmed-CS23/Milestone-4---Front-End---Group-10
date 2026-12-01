@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import data from "../shared/data";
 import NavBar from "../shared/NavBar";
 import names from "./names";
 import formatDate from "./dates";
-import today from "./today";
+import api from "./api";
 import "./SignIn.css";
 import "./SignUp.css";
 import "./CheckInbox.css";
@@ -24,6 +24,26 @@ function Report() {
    const [errors, setErrors] = useState({});
    const [message, setMessage] = useState("");
    const [submittedId, setSubmittedId] = useState("");
+   const [subject, setSubject] = useState(null);
+   const [loadError, setLoadError] = useState("");
+
+   const subjectId = searchParams.get("subject") || "";
+
+   useEffect(() => {
+      async function loadSubject() {
+         const result = await api.request("GET", "/users/" + subjectId);
+         if (result.ok) {
+            setSubject(result.data);
+         }
+         else {
+            setLoadError(result.data.error);
+         }
+      }
+
+      if (data.session.userId) {
+         loadSubject();
+      }
+   }, [subjectId]);
 
    if (!data.session.userId) {
       return (
@@ -35,10 +55,9 @@ function Report() {
       );
    }
 
-   const subject = data.users.find(u => u.id === searchParams.get("subject") && u.role === "user");
    const trip = data.trips.find(t => t.id === searchParams.get("trip"));
 
-   if (!subject) {
+   if (loadError) {
       return (
          <div>
             <NavBar />
@@ -46,6 +65,17 @@ function Report() {
                <h1>User not found</h1>
                <p className="auth-muted">Open a report from another user’s profile or trip.</p>
                <Link className="auth-link-button" to="/account">Back to my account</Link>
+            </div>
+         </div>
+      );
+   }
+
+   if (!subject) {
+      return (
+         <div>
+            <NavBar />
+            <div className="auth-card">
+               <p className="auth-muted">Loading…</p>
             </div>
          </div>
       );
@@ -59,23 +89,6 @@ function Report() {
                <h1>You can’t report yourself</h1>
                <p className="auth-muted">Reports are for problems with other users.</p>
                <Link className="auth-link-button" to="/account">Back to my account</Link>
-            </div>
-         </div>
-      );
-   }
-
-   function isOnTrip(t, id) {
-      return t.driverId === id || data.bookings.find(b => b.tripId === t.id && b.riderId === id) !== undefined;
-   }
-
-   if (searchParams.get("trip") && (!trip || !isOnTrip(trip, data.session.userId) || !isOnTrip(trip, subject.id))) {
-      return (
-         <div>
-            <NavBar />
-            <div className="auth-card">
-               <h1>Trip not found</h1>
-               <p className="auth-muted">You can only link a trip that you and this user were both on.</p>
-               <Link className="auth-link-button" to={"/account/profile/" + subject.id}>Back to profile</Link>
             </div>
          </div>
       );
@@ -103,7 +116,7 @@ function Report() {
       setInputs(values => ({...values, [name]: value}));
    }
 
-   function handleSubmit(event) {
+   async function handleSubmit(event) {
       event.preventDefault();
       const details = inputs.details.trim();
       const newErrors = {};
@@ -121,30 +134,18 @@ function Report() {
          return;
       }
 
-      const tripId = trip ? trip.id : null;
-      const duplicate = data.reports.find(r => r.reporterId === data.session.userId &&
-         r.subjectId === subject.id && r.tripId === tripId &&
-         (r.status === "open" || r.status === "investigating"));
-      if (duplicate) {
-         setMessage("Report not submitted — you already have an open report about " + shortName +
-            (trip ? " for this trip" : "") + ". An administrator will review it.");
+      const result = await api.request("POST", "/reports", {
+         subjectId: subject.id,
+         tripId: searchParams.get("trip") || null,
+         category: inputs.category,
+         details: details
+      });
+      if (!result.ok) {
+         setErrors(result.data.fields || {});
+         setMessage(result.status === 409 ? "Report not submitted — " + result.data.error.charAt(0).toLowerCase() + result.data.error.substring(1) : result.data.error);
          return;
       }
-
-      const id = "R-" + (1000 + data.reports.length + 1);
-      data.reports.push({
-         id: id,
-         reporterId: data.session.userId,
-         subjectId: subject.id,
-         tripId: tripId,
-         category: inputs.category,
-         details: details,
-         status: "open",
-         outcome: "",
-         note: "",
-         date: today()
-      });
-      setSubmittedId(id);
+      setSubmittedId(result.data.report.id);
    }
 
    return (

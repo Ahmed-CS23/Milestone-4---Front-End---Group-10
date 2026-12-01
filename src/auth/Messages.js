@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import data from "../shared/data";
 import NavBar from "../shared/NavBar";
 import names from "./names";
 import formatDate from "./dates";
-import today from "./today";
+import api from "./api";
 import "./SignIn.css";
 import "./SignUp.css";
 import "./CheckInbox.css";
@@ -18,6 +18,28 @@ function Messages() {
    const [error, setError] = useState("");
    const [failNext, setFailNext] = useState(false);
    const [notSent, setNotSent] = useState(false);
+   const [info, setInfo] = useState(null);
+   const [loadError, setLoadError] = useState("");
+
+   const withId = searchParams.get("with") || "";
+   const threadPath = "/messages/" + tripId + (withId ? "?with=" + withId : "");
+
+   async function loadThread() {
+      const result = await api.request("GET", threadPath);
+      if (result.ok) {
+         setInfo(result.data);
+         setLoadError("");
+      }
+      else {
+         setLoadError(result.data.error);
+      }
+   }
+
+   useEffect(() => {
+      if (data.session.userId) {
+         loadThread();
+      }
+   }, [threadPath]);
 
    if (!data.session.userId) {
       return (
@@ -29,48 +51,44 @@ function Messages() {
       );
    }
 
-   const myId = data.session.userId;
-   const trip = data.trips.find(t => t.id === tripId);
-
-   function isAccepted(userId) {
-      return data.bookings.find(b => b.tripId === tripId && b.riderId === userId &&
-         (b.status === "accepted" || b.status === "completed")) !== undefined;
-   }
-
-   let otherId = "";
-   if (trip && trip.driverId === myId) {
-      otherId = searchParams.get("with");
-   } else if (trip && isAccepted(myId)) {
-      otherId = trip.driverId;
-   }
-   const other = data.users.find(u => u.id === otherId);
-
-   if (!trip || !other || (trip.driverId === myId && !isAccepted(other.id))) {
+   if (loadError) {
       return (
          <div>
             <NavBar />
             <div className="auth-card">
                <h1>Thread not available</h1>
-               <p className="auth-muted">Messages are only between a trip’s driver and its accepted riders.</p>
+               <p className="auth-muted">{loadError}</p>
                <Link className="auth-link-button" to="/account">Back to my account</Link>
             </div>
          </div>
       );
    }
 
-   const closed = Date.now() > new Date(trip.departure).getTime() + 24 * 60 * 60 * 1000;
+   if (!info) {
+      return (
+         <div>
+            <NavBar />
+            <div className="auth-card">
+               <p className="auth-muted">Loading messages…</p>
+            </div>
+         </div>
+      );
+   }
+
+   const myId = data.session.userId;
+   const trip = info.trip;
+   const other = info.with;
+   const thread = info.messages;
+   const closed = info.closed;
    const backLink = trip.driverId === myId ? "/driver/trips/" + trip.id : "/rider/trip/" + trip.id;
    const shortName = names.getShortName(other.name);
    const firstName = other.name.split(" ")[0];
-
-   const thread = data.messages.filter(m => m.tripId === trip.id &&
-      ((m.fromId === myId && m.toId === other.id) || (m.fromId === other.id && m.toId === myId)));
 
    function handleChange(event) {
       setText(event.target.value);
    }
 
-   function handleSubmit(event) {
+   async function handleSubmit(event) {
       event.preventDefault();
       const message = text.trim();
 
@@ -90,16 +108,14 @@ function Messages() {
          return;
       }
 
-      data.messages.push({
-         id: "m" + (data.messages.length + 1),
-         tripId: trip.id,
-         fromId: myId,
-         toId: other.id,
-         text: message,
-         date: today()
-      });
+      const result = await api.request("POST", threadPath, { text: message });
+      if (!result.ok) {
+         setError(result.data.error);
+         return;
+      }
       setNotSent(false);
       setText("");
+      loadThread();
    }
 
    return (

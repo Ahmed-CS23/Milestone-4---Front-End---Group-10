@@ -102,3 +102,9 @@ We confirm that this declaration is complete and accurate. We take full responsi
 | Abdulaziz Abdulrazaq | 202023120 | Abdulaziz Abdulrazaq | 14/11/2026 |
 | Bader Alghamdi       | 20238650  | Bader                | 14/11/2026 |
 | Asim AlGhamdi        | 202356250 | Asim AlGhamdi        | 14/11/2026 |
+
+## Phase 5 – Back-End
+
+| Member | AI tools | Files affected |
+| --- | --- | --- |
+| Ahmed Alshareef | Claude (Claude Opus 5.5) in the Claude app: wrote and tested the server setup and the accounts API, connected the accounts pages to it, and wrote the Postman collection and README sections | `server/server.js`, `server/package.json`, `server/.env.example`, `server/config/db.js`, `server/middleware/`, `server/models/User.js`, `Notification.js`, `Message.js`, `server/routes/` and `server/controllers/` (auth, users, notifications, messages, reports), `server/utils/`, `server/seed/`, `server/postman/accounts.json`, `src/auth/api.js`, `src/auth/` pages (SignIn, SignUp, CheckInbox, Verify, Account, Profile, Notifications, Report, Messages), `README.md`, `.gitignore` |
