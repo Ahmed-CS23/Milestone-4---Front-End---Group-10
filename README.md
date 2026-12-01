@@ -1,146 +1,89 @@
 # UniRide
 
-Ride-sharing for the KFUPM community using ride credits instead of money. Drivers post trips between campus and nearby areas, riders request seats, and each completed ride moves one credit from the rider to the driver. Administrators verify vehicles and handle reports.
+UniRide is a ride-sharing web app for the KFUPM community. Drivers post trips, riders request seats, and riders pay with ride credits instead of money. Administrators review vehicles and handle reports.
 
-SWE 363, Term 261, Group 10 — React front end (Milestone 4) with a Node.js, Express.js and MongoDB back end (Milestone 5).
+SWE 363, Term 261, Group 10. The front end is built with React and the back end with Node.js, Express and MongoDB.
 
-Figma reference: https://www.figma.com/proto/LeH2fHKTJn8vSuiLRa2ySG/UniRide?page-id=0%3A1&node-id=8-962&starting-point-node-id=8%3A962
+## Setup
 
-## Setup and installation
+You need Node.js 20.19 or newer, Git, and a MongoDB database (MongoDB Atlas or a local MongoDB server).
 
-Requires [Node.js](https://nodejs.org) (version 20.19 or newer), Git, and MongoDB: either a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster or [MongoDB Community Server](https://www.mongodb.com/try/download/community) on your computer.
-
-### 1. Get the code
+Clone the repository:
 
 ```bash
 git clone https://github.com/Ahmed-CS23/Milestone-4---Front-End---Group-10.git
 cd Milestone-4---Front-End---Group-10
 ```
 
-### 2. Back end (`server/`)
+Start the back end:
 
 ```bash
 cd server
 npm install
-cp .env.example .env        # Windows: copy .env.example .env
+copy .env.example .env
+npm run seed
+npm start
 ```
 
-Fill in `.env` (see [Environment variables](#environment-variables)), then:
+On macOS or Linux, use `cp` instead of `copy`. Fill in `.env` before running `npm run seed`. The seed command loads the sample data, and `npm start` runs the API at `http://localhost:5000/api`.
 
-```bash
-npm run seed                # loads the sample users, trips, bookings and credits
-npm start                   # API at http://localhost:5000/api
-```
-
-### 3. Front end (project root, in a second terminal)
+Start the front end in a second terminal, from the project folder:
 
 ```bash
 npm install
 npm start
 ```
 
-`npm start` runs Parcel and opens the app at http://localhost:1234. Keep the back end running at the same time.
-
-On Windows PowerShell, if `npm` is blocked by the execution policy, use `npm.cmd` instead of `npm`.
+The app opens at `http://localhost:1234`. Keep both terminals running. If PowerShell blocks `npm`, use `npm.cmd`.
 
 ### Environment variables
 
-The back end reads these from `server/.env`. This file is in `.gitignore`: never commit it.
+These go in `server/.env`. Never commit this file.
 
-| Variable | Example | What it is |
+| Variable | Example | Purpose |
 |---|---|---|
-| `MONGO_URI` | `mongodb://127.0.0.1:27017/uniride` | MongoDB connection string. For Atlas, use the string from **Connect → Drivers** with your database user and password. |
-| `JWT_SECRET` | any long random string | Secret used to sign sign-in tokens |
-| `PORT` | `5000` | Port the API listens on. The front end expects `5000`. |
+| `MONGO_URI` | `mongodb://127.0.0.1:27017/uniride` | MongoDB connection string. For Atlas, copy it from Connect > Drivers. |
+| `JWT_SECRET` | any long random text | Used to sign login tokens |
+| `PORT` | `5000` | API port. The front end expects 5000. |
 | `CLIENT_URL` | `http://localhost:1234` | Front-end address allowed by CORS |
 
 ## Usage
 
-### Demo accounts
-
-All user passwords are `password123`.
+After running `npm run seed`, you can sign in with these accounts. The password for all of them is `password123`, except the administrator.
 
 | Email | Account |
 |---|---|
-| `ahmed.a@kfupm.edu.sa` | Driver with an approved vehicle and posted trips |
-| `faisal.a@kfupm.edu.sa` | Rider with a pending request and a completed ride |
-| `majed.o@kfupm.edu.sa` | Rider with an accepted seat |
-| `yasser.h@kfupm.edu.sa` | Driver whose vehicle is waiting for review |
-| `nawaf.h@kfupm.edu.sa` | Account whose email is not verified |
-| `rayan.f@kfupm.edu.sa` | Suspended account |
-| `noura.admin@kfupm.edu.sa` | Administrator (password `admin1234`) |
+| ahmed.a@kfupm.edu.sa | Driver with an approved vehicle |
+| faisal.a@kfupm.edu.sa | Rider |
+| majed.o@kfupm.edu.sa | Rider with an accepted seat |
+| yasser.h@kfupm.edu.sa | Driver whose vehicle is waiting for review |
+| nawaf.h@kfupm.edu.sa | Email not verified |
+| rayan.f@kfupm.edu.sa | Suspended |
+| noura.admin@kfupm.edu.sa | Administrator (password `admin1234`), signs in at `/admin/sign-in` |
 
-### What is saved
+Refreshing the page signs you out, so use the links in the app to move between pages. Run `npm run seed` again to reset the database.
 
-Data handled by the back end is saved in MongoDB and stays after a reload. Pages that are not connected to the back end yet still use the sample data in `src/shared/data.js`, which resets on reload. Refreshing the page also signs you out, so move around the app using its links and buttons. Run `npm run seed` in `server/` to reset the database to the sample data.
+## API
 
-Purple dashed boxes marked **Prototype** or **Simulate** are demo controls that stand in for things a back end would do, such as sending an email or a network failure.
+The base URL is `http://localhost:5000/api`. Requests and responses use JSON.
 
-### Example: rider
+### Authentication
 
-1. Sign in as `majed.o@kfupm.edu.sa`.
-2. **Find a ride**: search for a trip, open it and request a seat.
-3. **My Rides**: follow the request, cancel it, or rate the driver after the trip.
-4. **Account**: see available and held credits and the credit history.
-
-### Example: driver
-
-1. Sign in as `ahmed.a@kfupm.edu.sa` and open **Drive**.
-2. **Post a trip**, or set up **recurring trips** from your class schedule.
-3. Open a trip to accept or decline seat requests and message accepted riders.
-4. After departure, **mark the trip as completed** to earn credits, then rate the riders.
-
-### Example: administrator
-
-1. Go to `/admin/sign-in` from the app and sign in as `noura.admin@kfupm.edu.sa`.
-2. Review pending vehicle verifications, user reports, users, trips, and ratings and credits.
-
-### Pages
-
-| Area | Route | Page |
-|---|---|---|
-| Accounts | `/account/sign-up`, `/account/sign-in` | Sign up and sign in |
-| Accounts | `/account/check-inbox`, `/account/verify` | Email verification |
-| Accounts | `/account` | Account, credits and vehicle |
-| Accounts | `/account/profile/:userId` | Public profile and reviews |
-| Accounts | `/account/notifications` | Notifications |
-| Accounts | `/account/report` | Report a user |
-| Accounts | `/account/messages/:tripId` | Trip messages |
-| Rider | `/rider` | Find a ride |
-| Rider | `/rider/trip/:tripId` | Trip details and seat request |
-| Rider | `/rider/rides` | My Rides |
-| Rider | `/rider/credits` | Credit history |
-| Rider | `/rider/rate/:bookingId` | Rate your driver |
-| Driver | `/driver` | Driver dashboard |
-| Driver | `/driver/trips` | My Trips |
-| Driver | `/driver/post` | Post a trip |
-| Driver | `/driver/trips/:tripId` | Manage a trip (requests, passengers, details) |
-| Driver | `/driver/trips/:tripId/edit` | Edit a trip |
-| Driver | `/driver/trips/:tripId/complete` | Mark a trip as completed |
-| Driver | `/driver/trips/:tripId/rate` | Rate riders |
-| Driver | `/driver/schedule` | My Schedule |
-| Driver | `/driver/recurring` | Recurring trips |
-| Admin | `/admin/sign-in` | Administrator sign in |
-| Admin | `/admin` | Dashboard |
-| Admin | `/admin/verifications`, `/admin/verifications/:userId` | Vehicle verifications |
-| Admin | `/admin/trips`, `/admin/trips/:tripId` | Trips |
-| Admin | `/admin/reports`, `/admin/reports/:reportId` | Reports |
-| Admin | `/admin/users`, `/admin/users/:userId` | Users |
-| Admin | `/admin/ratings` | Ratings and credits |
-
-More detail on the driver pages is in [`src/driver/README.md`](src/driver/README.md).
-
-## API documentation
-
-Base URL: `http://localhost:5000/api`. Send and receive JSON.
-
-**Signing in.** `POST /auth/signin` returns a `token`. Send it on every route marked 🔒 as a header:
+Signing in returns a `token`. Routes marked "Yes" under Login need it in this header:
 
 ```
 Authorization: Bearer <token>
 ```
 
-**Errors.** Every error returns a status code and `{ "error": "message" }`. Form errors also include `fields`, one message per field:
+### Errors
+
+Errors return a status code and a message:
+
+```json
+{ "error": "Email or password is incorrect." }
+```
+
+Form errors also list the problem with each field:
 
 ```json
 { "error": "Fix 2 fields to continue", "fields": { "email": "Use your KFUPM email address (…@kfupm.edu.sa).", "password": "Password must be at least 8 characters." } }
@@ -148,91 +91,90 @@ Authorization: Bearer <token>
 
 | Code | Meaning |
 |---|---|
-| 200 / 201 | OK / created |
 | 400 | Invalid input |
-| 401 | Not signed in, or the token expired |
-| 403 | Not allowed (suspended, unverified, not your data) |
+| 401 | Not signed in, or wrong email or password |
+| 403 | Not allowed |
 | 404 | Not found |
-| 409 | Conflict (already exists, duplicate report) |
+| 409 | Already exists |
 | 410 | Verification link expired |
-| 429 | Too many requests (resending a link within 60 seconds) |
+| 429 | Link resent too soon |
 | 500 | Server error |
 
-Postman collections are in `server/postman/` (`accounts.json`, `rider.json`, `driver.json`, `admin.json`). Import one into Postman. Run `npm run seed` in `server/` before **each** run of a collection, because the tests change the data (for example, a report can only be sent once).
+### Testing
 
-### Routes
+Postman collections are in `server/postman/`. Run `npm run seed` before each run, because the tests change the data.
 
-#### Accounts
+### Accounts routes
 
-| Method | Route | Auth | Does |
+| Method | Route | Login | Description |
 |---|---|---|---|
-| POST | `/auth/signup` | – | Create an account |
-| POST | `/auth/verify` | – | Verify the email; adds 2 starting credits |
-| POST | `/auth/resend` | – | Send a new verification link |
-| POST | `/auth/signin` | – | Sign in (riders and drivers) |
-| POST | `/auth/admin/signin` | – | Administrator sign in |
-| POST | `/auth/signout` | 🔒 | Sign out |
-| GET | `/auth/me` | 🔒 | Current user |
-| GET | `/users/:id` | 🔒 | Public profile, stats and reviews |
-| PATCH | `/users/me/vehicle` | 🔒 | Submit or resubmit a vehicle for review |
-| GET | `/notifications` | 🔒 | My notifications, newest first |
-| PATCH | `/notifications/:id/read` | 🔒 | Mark one notification as read |
-| PATCH | `/notifications/read-all` | 🔒 | Mark all as read |
-| GET | `/messages/:tripId` | 🔒 | Trip message thread |
-| POST | `/messages/:tripId` | 🔒 | Send a message |
-| POST | `/reports` | 🔒 | Report a user |
+| POST | /auth/signup | No | Create an account |
+| POST | /auth/verify | No | Verify the email and add 2 starting credits |
+| POST | /auth/resend | No | Send a new verification link |
+| POST | /auth/signin | No | Sign in as a rider or driver |
+| POST | /auth/admin/signin | No | Sign in as an administrator |
+| POST | /auth/signout | Yes | Sign out |
+| GET | /auth/me | Yes | Get the signed-in user |
+| GET | /users/:id | Yes | Get a user's profile and reviews |
+| PATCH | /users/me/vehicle | Yes | Submit a vehicle for review |
+| GET | /notifications | Yes | Get my notifications |
+| PATCH | /notifications/:id/read | Yes | Mark a notification as read |
+| PATCH | /notifications/read-all | Yes | Mark all notifications as read |
+| GET | /messages/:tripId | Yes | Get the messages for a trip |
+| POST | /messages/:tripId | Yes | Send a message |
+| POST | /reports | Yes | Report a user |
 
-#### Rider
+### Rider routes
 
-| Method | Route | Auth | Does |
+| Method | Route | Login | Description |
 |---|---|---|---|
-| GET | `/trips?origin=&destination=&date=` | 🔒 | Search open trips |
-| GET | `/trips/:id` | 🔒 | Trip details |
-| POST | `/bookings` | 🔒 | Request a seat (holds 1 credit) |
-| DELETE | `/bookings/:id` | 🔒 | Cancel a request (releases the hold) |
-| GET | `/bookings/mine` | 🔒 | My rides |
-| POST | `/bookings/:id/rating` | 🔒 | Rate the driver |
-| GET | `/credits` | 🔒 | Balance, held, available and history |
-| POST | `/alerts` | 🔒 | Save a search alert |
+| GET | /trips | Yes | Search trips (`origin`, `destination`, `date`) |
+| GET | /trips/:id | Yes | Get trip details |
+| POST | /bookings | Yes | Request a seat |
+| DELETE | /bookings/:id | Yes | Cancel a request |
+| GET | /bookings/mine | Yes | Get my rides |
+| POST | /bookings/:id/rating | Yes | Rate the driver |
+| GET | /credits | Yes | Get my credits and history |
+| POST | /alerts | Yes | Save a search alert |
 
-#### Driver
+### Driver routes
 
-| Method | Route | Auth | Does |
+| Method | Route | Login | Description |
 |---|---|---|---|
-| GET | `/driver/trips` | 🔒 | My trips (upcoming, awaiting, past) |
-| POST | `/driver/trips` | 🔒 | Post a trip |
-| PATCH | `/driver/trips/:id` | 🔒 | Edit a trip before departure |
-| DELETE | `/driver/trips/:id` | 🔒 | Cancel a trip |
-| PATCH | `/driver/bookings/:id/accept` | 🔒 | Accept a seat request |
-| PATCH | `/driver/bookings/:id/decline` | 🔒 | Decline with a reason |
-| POST | `/driver/trips/:id/complete` | 🔒 | Mark as completed; credits move |
-| POST | `/driver/trips/:id/ratings` | 🔒 | Rate riders |
-| PUT | `/driver/schedule` | 🔒 | Save the class schedule |
-| POST | `/driver/recurring` | 🔒 | Create recurring trips |
+| GET | /driver/trips | Yes | Get my trips |
+| POST | /driver/trips | Yes | Post a trip |
+| PATCH | /driver/trips/:id | Yes | Edit a trip |
+| DELETE | /driver/trips/:id | Yes | Cancel a trip |
+| PATCH | /driver/bookings/:id/accept | Yes | Accept a request |
+| PATCH | /driver/bookings/:id/decline | Yes | Decline a request |
+| POST | /driver/trips/:id/complete | Yes | Mark a trip as completed |
+| POST | /driver/trips/:id/ratings | Yes | Rate riders |
+| PUT | /driver/schedule | Yes | Save my class schedule |
+| POST | /driver/recurring | Yes | Create recurring trips |
 
-#### Admin (administrator account only)
+### Admin routes
 
-| Method | Route | Auth | Does |
-|---|---|---|---|
-| GET | `/admin/dashboard` | 🔒 | Counts and stats |
-| GET | `/admin/verifications` | 🔒 | Vehicles waiting for review |
-| PATCH | `/admin/verifications/:userId` | 🔒 | Approve or reject a vehicle |
-| GET | `/admin/users`, `/admin/users/:id` | 🔒 | Users and user details |
-| PATCH | `/admin/users/:id/suspend` | 🔒 | Suspend a user |
-| PATCH | `/admin/users/:id/reactivate` | 🔒 | Reactivate a user |
-| GET | `/admin/trips`, `/admin/trips/:id` | 🔒 | Trips and trip details |
-| GET | `/admin/reports`, `/admin/reports/:id` | 🔒 | Reports and report details |
-| PATCH | `/admin/reports/:id` | 🔒 | Update a report's status and outcome |
-| PATCH | `/admin/ratings/:id` | 🔒 | Hide a flagged rating |
-| POST | `/admin/credits` | 🔒 | Request a credit adjustment |
-| PATCH | `/admin/credits/:id/approve` | 🔒 | Approve an adjustment (second administrator) |
-| GET | `/admin/audit` | 🔒 | Audit log |
+These need an administrator account.
+
+| Method | Route | Description |
+|---|---|---|
+| GET | /admin/dashboard | Get dashboard numbers |
+| GET | /admin/verifications | Get vehicles waiting for review |
+| PATCH | /admin/verifications/:userId | Approve or reject a vehicle |
+| GET | /admin/users, /admin/users/:id | Get users |
+| PATCH | /admin/users/:id/suspend | Suspend a user |
+| PATCH | /admin/users/:id/reactivate | Reactivate a user |
+| GET | /admin/trips, /admin/trips/:id | Get trips |
+| GET | /admin/reports, /admin/reports/:id | Get reports |
+| PATCH | /admin/reports/:id | Update a report |
+| PATCH | /admin/ratings/:id | Hide a rating |
+| POST | /admin/credits | Request a credit adjustment |
+| PATCH | /admin/credits/:id/approve | Approve a credit adjustment |
+| GET | /admin/audit | Get the audit log |
 
 ### Examples
 
-#### POST /auth/signup
-
-KFUPM email only. Password: at least 8 characters with a letter and a digit. `vehicle` is required when `offerSeats` is `true` (plate: 1–4 digits and 3 letters; capacity 1–7).
+**Sign up:** `POST /auth/signup`
 
 ```json
 {
@@ -244,57 +186,42 @@ KFUPM email only. Password: at least 8 characters with a letter and a digit. `ve
 }
 ```
 
-`201 Created`. No email is sent in this prototype, so the response includes the verification token that the link would carry.
+Response `201`:
 
 ```json
 {
-  "user": { "id": "6b0d…", "name": "Sami K.", "email": "sami.k@kfupm.edu.sa", "role": "user", "verified": false, "status": "active", "vehicleStatus": "pending", "vehicle": { "make": "Kia", "model": "Rio", "colour": "Red", "plate": "12ABC", "capacity": 3 } },
+  "user": { "id": "6b0d…", "name": "Sami K.", "email": "sami.k@kfupm.edu.sa", "verified": false, "vehicleStatus": "pending" },
   "verifyToken": "fe57c0f5e822…"
 }
 ```
 
-Errors: `400` invalid fields, `409` email already registered.
+The app doesn't send real emails, so the verification token comes back in the response. Errors: 400 for invalid fields, 409 if the email is already registered.
 
-#### POST /auth/verify
+**Verify email:** `POST /auth/verify`
 
 ```json
 { "token": "fe57c0f5e822…" }
 ```
 
-`200` → `{ "user": { … "verified": true }, "token": "<sign-in token>" }`
+Response `200`: `{ "user": { … }, "token": "…" }`. Errors: 400 if the link was already used, 410 if it is older than 24 hours.
 
-Errors: `400` link invalid or already used, `410` link older than 24 hours.
-
-#### POST /auth/resend
+**Resend link:** `POST /auth/resend`
 
 ```json
 { "email": "sami.k@kfupm.edu.sa" }
 ```
 
-`200` → `{ "message": "A new link was sent. Open the newest link within 24 hours.", "verifyToken": "…" }`
+Response `200`: `{ "message": "A new link was sent. Open the newest link within 24 hours.", "verifyToken": "…" }`. Errors: 404 if there is no account, 409 if it is already verified, 429 if less than 60 seconds have passed.
 
-Errors: `400` no email, `404` account not found, `409` already verified, `429` `"You can resend the link in 42 seconds."`
-
-#### POST /auth/signin
+**Sign in:** `POST /auth/signin`
 
 ```json
 { "email": "majed.o@kfupm.edu.sa", "password": "password123" }
 ```
 
-`200` → `{ "user": { "id": "u3", "name": "Majed O.", … }, "token": "eyJhbGciOi…" }` (the token is valid for 1 day)
+Response `200`: `{ "user": { "id": "u3", "name": "Majed O.", … }, "token": "eyJhbGciOi…" }`. The token lasts one day. Errors: 401 for a wrong email or password, 403 if the email isn't verified or the account is suspended. `/auth/admin/signin` works the same way for administrators.
 
-`POST /auth/admin/signin` takes the same body and only accepts administrator accounts.
-
-Errors: `400` empty field, `401` `"Email or password is incorrect."` (also for the wrong account type), `403` `"Verify your email before signing in."` or `"Your account is suspended."`
-
-#### POST /auth/signout 🔒 and GET /auth/me 🔒
-
-Sign out: `200` → `{ "message": "Signed out." }`. The front end then forgets the token.
-Current user: `200` → `{ "user": { … } }`
-
-#### GET /users/:id 🔒
-
-`200`. The plate, email and schedule are never included.
+**Profile:** `GET /users/u2`
 
 ```json
 {
@@ -303,116 +230,65 @@ Current user: `200` → `{ "user": { … } }`
   "isDriver": true,
   "vehicle": { "make": "Toyota", "model": "Corolla", "colour": "White" },
   "stats": { "rating": 4.5, "ratingCount": 2, "completedTrips": 1, "lateCancellations": 0 },
-  "reviews": [ { "id": "rt1", "stars": 5, "review": "On time.", "date": "2026-11-06", "fromId": "u1", "fromName": "Faisal A.", "fromRole": "Rider" } ]
+  "reviews": [ { "stars": 5, "review": "On time.", "date": "2026-11-06", "fromName": "Faisal A.", "fromRole": "Rider" } ]
 }
 ```
 
-Errors: `404` user not found (administrators have no public profile).
-
-#### PATCH /users/me/vehicle 🔒
+**Submit a vehicle:** `PATCH /users/me/vehicle`
 
 ```json
 { "make": "Kia", "model": "Rio", "colour": "Blue", "plate": "77 XYZ", "capacity": 4 }
 ```
 
-`200` → `{ "user": { … "vehicleStatus": "pending" } }`
+Response `200`: `{ "user": { … "vehicleStatus": "pending" } }`. Errors: 400 for invalid fields or a plate that is already registered.
 
-Errors: `400` invalid fields or a plate registered to another account, `403` administrator account.
-
-#### GET /notifications 🔒
-
-`200`
+**Notifications:** `GET /notifications`
 
 ```json
 {
-  "notifications": [ { "id": "n1", "userId": "u3", "type": "accepted", "title": "Request accepted", "text": "Ahmed accepted your request.", "link": "/rider/rides", "read": false, "date": "2026-11-29" } ],
+  "notifications": [ { "id": "n1", "title": "Request accepted", "text": "Ahmed accepted your request.", "link": "/rider/rides", "read": false, "date": "2026-11-29" } ],
   "unread": 1
 }
 ```
 
-#### PATCH /notifications/:id/read 🔒 and PATCH /notifications/read-all 🔒
+`PATCH /notifications/n1/read` returns the updated notification. Errors: 403 if it belongs to someone else, 404 if it doesn't exist.
 
-`200` → `{ "notification": { … "read": true } }` and `{ "updated": 3 }`
+**Messages:** `GET /messages/t4`
 
-Errors: `403` another user's notification, `404` not found.
-
-Other parts of the back end create notifications with `createNotification(userId, type, title, text, link)` from `server/utils/notify.js`.
-
-#### GET /messages/:tripId 🔒 and POST /messages/:tripId 🔒
-
-Only the trip's driver and its accepted riders can open a thread. A rider is matched with the driver; the driver adds `?with=<riderId>`.
-
-GET `/messages/t1?with=u3` → `200`
+Only the driver and accepted riders of a trip can use it. The driver adds `?with=<riderId>` to choose the rider.
 
 ```json
 {
-  "trip": { "id": "t1", "driverId": "u2", "origin": "Al-Rakah", "destination": "KFUPM Gate 2", "departure": "2026-11-15T07:15" },
-  "with": { "id": "u3", "name": "Majed O." },
+  "trip": { "id": "t4", "driverId": "u2", "origin": "Al-Rakah", "destination": "KFUPM Gate 2", "departure": "2026-12-03T19:41" },
+  "with": { "id": "u2", "name": "Ahmed A." },
   "closed": false,
-  "messages": [ { "id": "6b0d…", "tripId": "t1", "fromId": "u3", "toId": "u2", "text": "Salam! At the pharmacy corner.", "date": "2026-11-14T06:40:00.000Z" } ]
+  "messages": [ { "fromId": "u3", "toId": "u2", "text": "I'm at the pharmacy corner.", "date": "2026-12-01T16:40:00.000Z" } ]
 }
 ```
 
-POST body `{ "text": "Great, white Corolla." }` → `201` → `{ "message": { … } }`
+`POST /messages/t4` with `{ "text": "On my way." }` returns `201`. Errors: 400 for an empty message or more than 500 characters, 403 if you aren't on the trip or the thread closed (24 hours after departure), 404 if the trip doesn't exist.
 
-Errors: `400` empty message, more than 500 characters, or driver without `?with=`; `403` not on this trip, or thread closed (24 hours after departure); `404` trip not found.
-
-#### POST /reports 🔒
-
-`category` is one of: `Unsafe driving`, `Did not show up or was very late`, `Harassment or inappropriate behaviour`, `Asked for money or payment`, `Other`. `details`: 10–500 characters. `tripId` is optional; when given, both users must have been on that trip.
+**Report a user:** `POST /reports`
 
 ```json
 { "subjectId": "u2", "tripId": "t1", "category": "Unsafe driving", "details": "Drove way too fast on the highway." }
 ```
 
-`201` → `{ "report": { "id": "R-1001", "subjectId": "u2", "tripId": "t1", "category": "Unsafe driving", "status": "open", "date": "2026-11-30" } }`
+`category` must be one of: Unsafe driving, Did not show up or was very late, Harassment or inappropriate behaviour, Asked for money or payment, Other. `details` must be 10 to 500 characters, and `tripId` is optional.
 
-Errors: `400` invalid fields or reporting yourself, `403` you and this user were not both on the trip, `404` user or trip not found, `409` you already have an open report about this user (for this trip).
+Response `201`: `{ "report": { "id": "R-1001", "status": "open", … } }`. Errors: 400 for invalid fields or reporting yourself, 403 if you weren't both on the trip, 404 if the user or trip doesn't exist, 409 if you already have an open report about this user.
 
-## Dependencies and frameworks
+## Dependencies
 
-Front end:
-- [React](https://react.dev) and ReactDOM — UI components
-- [React Router](https://reactrouter.com) version 6 — page routing
-- [Parcel](https://parceljs.org) — development server and build tool
-- Plain CSS (no CSS framework)
+Front end: React, React Router 6, Parcel.
 
-Back end (`server/`):
-- [Express](https://expressjs.com) — web server and routes
-- [MongoDB](https://www.mongodb.com) with [Mongoose](https://mongoosejs.com) — database and schemas
-- [bcryptjs](https://www.npmjs.com/package/bcryptjs) — password hashing
-- [jsonwebtoken](https://www.npmjs.com/package/jsonwebtoken) — sign-in tokens
-- [dotenv](https://www.npmjs.com/package/dotenv) — reads `.env`
-- [cors](https://www.npmjs.com/package/cors) — lets the front end call the API
-
-## Project structure
-
-```
-src/
-  index.html, index.js, App.js   entry point and routes
-  index.css                      shared colours and base styles
-  shared/                        mock data (data.js), navigation bar, not-found page
-  auth/                          accounts pages
-  rider/                         rider pages
-  driver/                        driver pages
-  admin/                         administrator pages
-server/
-  server.js                      starts Express and connects to MongoDB
-  config/                        database connection
-  middleware/                    sign-in checks and error handler
-  models/                        Mongoose schemas
-  routes/                        API routes, one file per area
-  controllers/                   route logic
-  utils/                         shared helpers
-  seed/                          sample data and seed script
-  postman/                       Postman collections
-```
+Back end: Express, Mongoose (MongoDB), bcryptjs, jsonwebtoken, dotenv, cors.
 
 ## Team
 
-| Name | Role |
+| Name | Part |
 |---|---|
-| Ahmed Alshareef | Accounts: pages (`src/auth/`), API, and the shared server setup |
-| Asim Alghamdi | Rider: pages (`src/rider/`) and API |
-| Abdulaziz Abdulrazaq | Driver: pages (`src/driver/`) and API |
-| Bader Alghamdi | Admin: pages (`src/admin/`) and API |
+| Ahmed Alshareef | Accounts pages and API, server setup |
+| Asim Alghamdi | Rider pages and API |
+| Abdulaziz Abdulrazaq | Driver pages and API |
+| Bader Alghamdi | Admin pages and API |
