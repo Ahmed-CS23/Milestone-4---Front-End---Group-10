@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import NavBar from "../shared/NavBar";
 import TopBar, { Toast, Banner, FieldError } from "./DriverUI";
 import utils from "./driverUtils";
+import { withDriverData, driverRequest } from "./driverApi";
 import "./Driver.css";
 import "./MySchedule.css";
 
@@ -135,6 +136,7 @@ function MySchedule() {
    const [uploadError, setUploadError] = useState("");
    const [attention, setAttention] = useState("");
    const [toast, setToast] = useState("");
+   const [busy, setBusy] = useState(false);
 
    if (!user) {
       return (
@@ -164,8 +166,21 @@ function MySchedule() {
       return Object.keys(newErrors).length === 0;
    }
 
-   function save(list) {
-      const sorted = sortRows(list);
+   async function save(list) {
+      if (busy) {
+         return;
+      }
+      setBusy(true);
+      const result = await driverRequest("PUT", "/driver/schedule", {
+         schedule: list.map(r => ({ day: r.day, start: r.start, end: r.end, course: r.course }))
+      });
+      setBusy(false);
+      if (!result.ok) {
+         setErrors({ all: result.data.error });
+         setView("manual");
+         return;
+      }
+      const sorted = sortRows(result.data.schedule);
       user.schedule = sorted;
       setRows(sorted);
       setToast("Schedule saved (" + daySummary(sorted) + ").");
@@ -356,4 +371,4 @@ function MySchedule() {
    );
 }
 
-export default MySchedule;
+export default withDriverData(MySchedule);

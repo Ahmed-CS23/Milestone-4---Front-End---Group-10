@@ -5,6 +5,7 @@ import NavBar from "../shared/NavBar";
 import DriverGuard, { NoAccess, TripNotFound } from "./DriverGuard";
 import TopBar, { Toast, Pill, Avatar, Banner, stateTone } from "./DriverUI";
 import utils from "./driverUtils";
+import { withDriverData, driverRequest } from "./driverApi";
 import "./Driver.css";
 import "./ManageTrip.css";
 
@@ -27,6 +28,7 @@ function ManageTrip() {
    const [reason, setReason] = useState("");
    const [confirmCancel, setConfirmCancel] = useState(false);
    const [changes, setChanges] = useState(0);
+   const [busy, setBusy] = useState(false);
 
    const user = utils.getSignedInUser();
    if (!user || user.vehicleStatus !== "approved") {
@@ -66,53 +68,60 @@ function ManageTrip() {
       return parts.join(" · ");
    }
 
-   // FR-D4 steps 4–6
-   function accept(booking) {
-      const current = data.bookings.find(b => b.id === booking.id);
-      if (!isUpcoming || trip.seatsLeft < 1 || !current || current.status !== "pending") {
-         setFailed("This request can’t be accepted any more. It was withdrawn or the seat was taken. The list is refreshed.");
+   // FR-D4 steps 4–6: the server takes the seat and notifies the rider.
+   async function accept(booking) {
+      if (busy) {
+         return;
+      }
+      setBusy(true);
+      const result = await driverRequest("PATCH", "/driver/bookings/" + booking.id + "/accept");
+      setBusy(false);
+      if (!result.ok) {
+         setFailed(result.data.error + " The list is refreshed.");
          setChanges(changes + 1);
          return;
       }
-      current.status = "accepted";
-      trip.seatsLeft = trip.seatsLeft - 1;
-      if (trip.seatsLeft === 0) {
-         trip.status = "full";
-      }
-      utils.notify(current.riderId, "accepted", "Seat confirmed",
-         user.name + " accepted your request for " + utils.formatDeparture(trip.departure) + ".", "/rider/rides");
       setFailed("");
-      setToast(utils.getUserName(current.riderId) + " accepted." + (trip.seatsLeft === 0 ? " The trip is now full." : ""));
+      setToast(utils.getUserName(booking.riderId) + " accepted." + (result.data.full ? " The trip is now full." : ""));
       setChanges(changes + 1);
    }
 
-   // FR-D4 step 7: optional reason, rider notified, held credit released
-   function decline() {
+   // FR-D4 step 7: optional reason, rider notified, held credit released.
+   async function decline() {
       const booking = declining;
-      booking.status = "declined";
-      booking.declineReason = reason.trim();
-      let text = user.name + " declined your request for " + utils.formatDeparture(trip.departure) + ".";
-      if (booking.declineReason !== "") {
-         text = text + " Reason: " + booking.declineReason;
+      if (busy) {
+         return;
       }
-      utils.notify(booking.riderId, "info", "Request declined", text, "/rider");
-      setToast("Request declined. " + utils.getUserName(booking.riderId) + " was notified.");
+      setBusy(true);
+      const result = await driverRequest("PATCH", "/driver/bookings/" + booking.id + "/decline", { reason: reason.trim() });
+      setBusy(false);
       setDeclining(null);
       setReason("");
+      if (!result.ok) {
+         setFailed(result.data.error);
+         setChanges(changes + 1);
+         return;
+      }
+      setFailed("");
+      setToast("Request declined. " + utils.getUserName(booking.riderId) + " was notified.");
       setChanges(changes + 1);
    }
 
-   // FR-D5 steps 5–7
-   function cancelTrip() {
-      const affected = pending.concat(accepted);
-      for (let i = 0; i < affected.length; i++) {
-         affected[i].status = "cancelled";
-         affected[i].cancelledBy = "driver";
-         utils.notify(affected[i].riderId, "changed", "Trip cancelled",
-            user.name + " cancelled the trip on " + utils.formatDeparture(trip.departure) + ". Your held credit is back in your balance.", "/rider");
+   // FR-D5 steps 5–7: every held credit is released and the riders are told.
+   async function cancelTrip() {
+      if (busy) {
+         return;
       }
-      trip.status = "cancelled";
-      navigate("/driver/trips?tab=past&msg=cancelled&n=" + affected.length);
+      setBusy(true);
+      const result = await driverRequest("DELETE", "/driver/trips/" + trip.id);
+      setBusy(false);
+      if (!result.ok) {
+         setConfirmCancel(false);
+         setFailed(result.data.error);
+         setChanges(changes + 1);
+         return;
+      }
+      navigate("/driver/trips?tab=past&msg=cancelled&n=" + result.data.released);
    }
 
    let headerPill = <Pill tone={trip.seatsLeft === 0 ? "amber" : "green"}>{utils.seatsText(trip)}</Pill>;
@@ -282,4 +291,4 @@ function ManageTrip() {
    );
 }
 
-export default ManageTrip;
+export default withDriverData(ManageTrip);

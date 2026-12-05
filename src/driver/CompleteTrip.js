@@ -5,6 +5,7 @@ import NavBar from "../shared/NavBar";
 import DriverGuard, { NoAccess, TripNotFound } from "./DriverGuard";
 import TopBar, { Toast, Pill, Banner } from "./DriverUI";
 import utils from "./driverUtils";
+import { withDriverData, driverRequest } from "./driverApi";
 import "./Driver.css";
 import "./CompleteTrip.css";
 
@@ -13,6 +14,8 @@ function CompleteTrip() {
    const { tripId } = useParams();
    const [ticked, setTicked] = useState({});
    const [done, setDone] = useState(null);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState("");
 
    const user = utils.getSignedInUser();
    if (!user || user.vehicleStatus !== "approved") {
@@ -110,42 +113,22 @@ function CompleteTrip() {
       setTicked(values => ({...values, [id]: !isTicked(id)}));
    }
 
-   // FR-D7 steps 5–7: one credit per travelled rider; travelled riders' held credit is spent;
-   // a no-show's held credit is not returned and the booking is marked "did not travel".
-   function handleConfirm() {
-      if (trip.status === "completed") {
+   // FR-D7 steps 5–7: the server spends travelled riders' held credits, keeps no-shows' credits,
+   // and adds one earned credit per rider who travelled.
+   async function handleConfirm() {
+      if (busy || trip.status === "completed") {
          return;
       }
-      const today = utils.toInputValue(new Date()).substring(0, 10);
-      const rows = [];
-      const noShows = [];
-      let earned = 0;
-      for (let i = 0; i < accepted.length; i++) {
-         const b = accepted[i];
-         const name = utils.getUserName(b.riderId);
-         if (isTicked(b.id)) {
-            b.status = "completed";
-            earned = earned + 1;
-            data.credits.push({ id: utils.newId("c"), userId: b.riderId, type: "spent", amount: -1,
-               label: "Ride with " + user.name, date: today });
-            utils.notify(b.riderId, "rating", "Rate your driver",
-               "Your trip with " + user.name + " is complete. How was it?", "/rider/rate/" + b.id);
-         }
-         else {
-            b.status = "no_show";
-            data.credits.push({ id: utils.newId("c"), userId: b.riderId, type: "spent", amount: -1,
-               label: "Did not travel · " + utils.formatDay(trip.departure), date: today });
-            noShows.push(name.split(" ")[0]);
-         }
-         rows.push({ id: b.id, name: name, travelled: isTicked(b.id) });
+      const rows = accepted.map(b => ({ id: b.id, name: utils.getUserName(b.riderId), travelled: isTicked(b.id) }));
+      const noShows = rows.filter(r => !r.travelled);
+      setBusy(true);
+      const result = await driverRequest("POST", "/driver/trips/" + trip.id + "/complete", { noShows: noShows.map(r => r.id) });
+      setBusy(false);
+      if (!result.ok) {
+         setError(result.data.error);
+         return;
       }
-      if (earned > 0) {
-         data.credits.push({ id: utils.newId("c"), userId: user.id, type: "earned", amount: earned,
-            label: "Trip completed · " + utils.formatDay(trip.departure), date: today });
-      }
-      trip.status = "completed";
-      trip.completedAt = utils.toInputValue(new Date());
-      setDone({ earned: earned, rows: rows, noShows: noShows });
+      setDone({ earned: result.data.earned, rows: rows, noShows: noShows.map(r => r.name.split(" ")[0]) });
    }
 
    const travelledCount = accepted.filter(b => isTicked(b.id)).length;
@@ -181,10 +164,11 @@ function CompleteTrip() {
             </div>
 
             <p className="driver-hint">Complete by {utils.formatDeadline(utils.completionDeadline(trip))} (48 h after departure). After that the trip expires and no credits are awarded.</p>
-            <button type="button" className="driver-button" onClick={handleConfirm}>Confirm completion</button>
+            {error && <Banner type="warning"><p>{error}</p></Banner>}
+            <button type="button" className="driver-button" onClick={handleConfirm} disabled={busy}>{busy ? "Saving…" : "Confirm completion"}</button>
          </div>
       </div>
    );
 }
 
-export default CompleteTrip;
+export default withDriverData(CompleteTrip);

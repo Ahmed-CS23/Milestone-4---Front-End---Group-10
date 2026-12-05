@@ -5,6 +5,7 @@ import NavBar from "../shared/NavBar";
 import DriverGuard, { NoAccess, TripNotFound } from "./DriverGuard";
 import TopBar, { Pill, Avatar, Banner, FieldError } from "./DriverUI";
 import utils from "./driverUtils";
+import { withDriverData, driverRequest } from "./driverApi";
 import "./Driver.css";
 import "./RateRiders.css";
 
@@ -15,6 +16,8 @@ function RateRiders() {
    const [reviews, setReviews] = useState({});
    const [missing, setMissing] = useState([]);
    const [submitted, setSubmitted] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState("");
 
    const user = utils.getSignedInUser();
    if (!user || user.vehicleStatus !== "approved") {
@@ -74,8 +77,8 @@ function RateRiders() {
    const toRate = travelled.filter(b => !alreadyRated(b.riderId));
 
    // FR-D8 step 3: rating 1–5 required, review ≤ 300 characters, one rating per rider per trip, within 7 days.
-   function handleSubmit() {
-      if (windowClosed) {
+   async function handleSubmit() {
+      if (windowClosed || busy) {
          return;
       }
       const notRated = toRate.filter(b => !stars[b.riderId]);
@@ -84,20 +87,16 @@ function RateRiders() {
          setMissing(notRated.map(b => b.riderId).concat(tooLong.map(b => b.riderId)));
          return;
       }
-      const today = utils.toInputValue(new Date()).substring(0, 10);
-      for (let i = 0; i < toRate.length; i++) {
-         data.ratings.push({
-            id: utils.newId("r"),
-            tripId: trip.id,
-            fromId: user.id,
-            toId: toRate[i].riderId,
-            stars: stars[toRate[i].riderId],
-            review: (reviews[toRate[i].riderId] || "").trim(),
-            date: today,
-            flagged: false,
-            deleted: false
-         });
+      setBusy(true);
+      const result = await driverRequest("POST", "/driver/trips/" + trip.id + "/ratings", {
+         ratings: toRate.map(b => ({ riderId: b.riderId, stars: stars[b.riderId], review: (reviews[b.riderId] || "").trim() }))
+      });
+      setBusy(false);
+      if (!result.ok) {
+         setError(result.data.error);
+         return;
       }
+      setError("");
       setSubmitted(true);
    }
 
@@ -178,8 +177,9 @@ function RateRiders() {
 
             {travelled.length === 0 && <p className="driver-hint driver-center">Nobody travelled on this trip, so there is no one to rate.</p>}
 
+            {toRate.length > 0 && error && <Banner type="warning"><p>{error}</p></Banner>}
             {toRate.length > 0 && (
-               <button type="button" className="driver-button" disabled={windowClosed} onClick={handleSubmit}>Submit ratings</button>
+               <button type="button" className="driver-button" disabled={windowClosed || busy} onClick={handleSubmit}>{busy ? "Sending…" : "Submit ratings"}</button>
             )}
             <Link className="driver-center driver-strong" to={"/account/report?trip=" + trip.id}>Report a problem</Link>
          </div>
@@ -187,4 +187,4 @@ function RateRiders() {
    );
 }
 
-export default RateRiders;
+export default withDriverData(RateRiders);

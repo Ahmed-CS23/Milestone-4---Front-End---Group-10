@@ -141,18 +141,82 @@ Postman collections are in `server/postman/`. Run `npm run seed` before each run
 
 ### Driver routes
 
-| Method | Route | Login | Description |
+Every driver route needs a signed-in user. Posting, editing and recurring trips also need an approved vehicle (`vehicleStatus` is `approved`), or they return `403`. A driver can only see and change their own trips and the requests on them.
+
+| Method | Route | Body | Description |
 |---|---|---|---|
-| GET | /driver/trips | Yes | Get my trips |
-| POST | /driver/trips | Yes | Post a trip |
-| PATCH | /driver/trips/:id | Yes | Edit a trip |
-| DELETE | /driver/trips/:id | Yes | Cancel a trip |
-| PATCH | /driver/bookings/:id/accept | Yes | Accept a request |
-| PATCH | /driver/bookings/:id/decline | Yes | Decline a request |
-| POST | /driver/trips/:id/complete | Yes | Mark a trip as completed |
-| POST | /driver/trips/:id/ratings | Yes | Rate riders |
-| PUT | /driver/schedule | Yes | Save my class schedule |
-| POST | /driver/recurring | Yes | Create recurring trips |
+| GET | /driver/trips | | My trips, oldest departure first, with the requests on each trip |
+| POST | /driver/trips | `origin`, `destination`, `pickup`, `departure` (`YYYY-MM-DDTHH:MM`), `seats`, `note` | Post a trip |
+| GET | /driver/trips/:id | | One trip with its requests and passengers (driver only) |
+| PATCH | /driver/trips/:id | any of the post fields | Edit before departure; accepted riders are told what changed |
+| DELETE | /driver/trips/:id | `reason` (optional) | Cancel; releases every held credit and tells the riders |
+| PATCH | /driver/bookings/:id/accept | | Accept a request; takes one seat |
+| PATCH | /driver/bookings/:id/decline | `reason` (optional, ≤ 200) | Decline a request; releases the held credit |
+| POST | /driver/trips/:id/complete | `noShows`: booking ids | Mark as completed, from departure to 48 hours after |
+| POST | /driver/trips/:id/ratings | `ratings`: `[{ riderId, stars, review }]` | Rate riders who travelled, within 7 days |
+| GET | /driver/schedule | | My class schedule |
+| PUT | /driver/schedule | `schedule`: `[{ day, start, end, course }]` | Save my class schedule |
+| POST | /driver/recurring | `trips`: `[{ origin, destination, pickup, departure, seats }]` | Create a weekly series, all or nothing |
+
+Rules the server checks (the same rules as the Drive pages):
+
+- Origin and destination must be different. Seats go from 1 to the car's capacity. The note is 200 characters or fewer.
+- The departure must be in the future, and no other open trip of the same driver can leave within 60 minutes (`409`).
+- Seats can't go below the riders already accepted.
+- A trip still open 48 hours after departure expires. No credits move, and every held credit is released.
+- Completing a trip: each rider who travelled spends their held credit, a no-show's credit is not returned, and the driver earns 1 credit per rider who travelled.
+- Ratings: 1 to 5 stars, review up to 300 characters, one rating per rider per trip, only within 7 days of completion.
+- Recurring trips must end on or before 17 Dec 2026 (end of Term 261). If one trip fails, nothing is saved.
+
+**Post a trip:** `POST /driver/trips`
+
+```json
+{ "origin": "Al-Khobar", "destination": "KFUPM Gate 2", "pickup": "Rashid Mall", "departure": "2026-12-08T10:00", "seats": 3, "note": "I leave on time." }
+```
+
+Response `201`:
+
+```json
+{ "trip": { "id": "t1765011000000-1", "driverId": "u2", "origin": "Al-Khobar", "destination": "KFUPM Gate 2", "pickup": "Rashid Mall", "departure": "2026-12-08T10:00", "seats": 3, "seatsLeft": 3, "note": "I leave on time.", "status": "open" } }
+```
+
+Errors: 400 with `fields` (the same keys as the form: `origin`, `destination`, `pickup`, `time`, `seats`, `note`), 403 without an approved vehicle, 409 when another trip leaves within 60 minutes (`fields.conflict` explains which one).
+
+**Accept a request:** `PATCH /driver/bookings/b4/accept` returns `200`:
+
+```json
+{ "booking": { "id": "b4", "tripId": "t4", "riderId": "u3", "status": "accepted" }, "seatsLeft": 1, "full": false }
+```
+
+Errors: 403 if it isn't your trip, 404 if the request doesn't exist, 409 if it is no longer pending, the trip left, or no seats are left.
+
+**Complete a trip:** `POST /driver/trips/t4/complete` with `{ "noShows": ["b5"] }` returns `200`:
+
+```json
+{ "trip": { "id": "t4", "status": "completed" }, "earned": 1, "riders": [{ "bookingId": "b4", "riderId": "u3", "travelled": true }, { "bookingId": "b5", "riderId": "u1", "travelled": false }] }
+```
+
+Errors: 400 if a no-show is not an accepted rider, 409 before departure, after 48 hours (the trip expired) or if it is already completed.
+
+**Rate riders:** `POST /driver/trips/t4/ratings`
+
+```json
+{ "ratings": [{ "riderId": "u3", "stars": 5, "review": "Was on time." }] }
+```
+
+Response `201`: `{ "ratings": [{ "id": "…", "tripId": "t4", "fromId": "u2", "toId": "u3", "stars": 5, "review": "Was on time." }] }`. Errors: 400 for invalid stars or a review over 300 characters, 403 for a rider who didn't travel, 409 before completion, after 7 days, or for a second rating.
+
+**Save the class schedule:** `PUT /driver/schedule`
+
+```json
+{ "schedule": [{ "day": "Sun", "start": "08:00", "end": "09:15", "course": "SWE 363" }] }
+```
+
+Response `200`: the saved schedule, sorted by day and time. Errors: 400 with `fields.row1`, `fields.row2`… for each row that has a problem.
+
+**Recurring trips:** `POST /driver/recurring` returns `201` with `{ "seriesId": "s…", "count": 26, "trips": [ … ] }`. Every trip gets the same `seriesId`. Errors: 400 for an invalid trip (the message names the trip), 409 if a trip clashes with another trip within 60 minutes.
+
+Test them with `npx newman run server/postman/driver.json` after `npm run seed`. The rider routes must be mounted too, because the collection books seats as two riders before the driver accepts and declines them.
 
 ### Admin routes
 

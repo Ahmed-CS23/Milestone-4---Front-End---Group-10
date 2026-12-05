@@ -6,6 +6,7 @@ import DriverGuard, { NoAccess, TripNotFound } from "./DriverGuard";
 import TopBar, { Banner } from "./DriverUI";
 import TripFields, { checkTrip } from "./TripForm";
 import utils from "./driverUtils";
+import { withDriverData, driverRequest } from "./driverApi";
 import "./Driver.css";
 import "./EditTrip.css";
 
@@ -59,6 +60,7 @@ function EditTrip() {
       };
    });
    const [errors, setErrors] = useState({});
+   const [busy, setBusy] = useState(false);
    const user = utils.getSignedInUser();
 
    if (!user || user.vehicleStatus !== "approved") {
@@ -95,8 +97,11 @@ function EditTrip() {
       setInputs(values => ({...values, [name]: value}));
    }
 
-   function handleSubmit(event) {
+   async function handleSubmit(event) {
       event.preventDefault();
+      if (busy) {
+         return;
+      }
       const newErrors = checkTrip(inputs, user, trip, accepted.length);
       setErrors(newErrors);
       if (Object.keys(newErrors).length > 0) {
@@ -117,23 +122,14 @@ function EditTrip() {
          return;
       }
 
-      const taken = trip.seats - trip.seatsLeft;
-      trip.origin = updated.origin;
-      trip.destination = updated.destination;
-      trip.pickup = updated.pickup;
-      trip.departure = updated.departure;
-      trip.seats = updated.seats;
-      trip.note = updated.note;
-      trip.seatsLeft = trip.seats - taken;
-      trip.status = trip.seatsLeft === 0 ? "full" : "open";
-      trip.lastChange = changes.join("; ");
-
-      for (let i = 0; i < accepted.length; i++) {
-         utils.notify(accepted[i].riderId, "changed", "Trip updated",
-            user.name + " changed your trip on " + utils.formatDeparture(trip.departure) + ": " + trip.lastChange + ".",
-            "/rider/rides");
+      setBusy(true);
+      const result = await driverRequest("PATCH", "/driver/trips/" + trip.id, updated);
+      setBusy(false);
+      if (!result.ok) {
+         setErrors(result.data.fields || { conflict: result.data.error });
+         return;
       }
-      navigate("/driver/trips/" + trip.id + "?tab=details&msg=edited&n=" + accepted.length);
+      navigate("/driver/trips/" + trip.id + "?tab=details&msg=edited&n=" + result.data.notified);
    }
 
    return (
@@ -150,7 +146,7 @@ function EditTrip() {
                <TripFields inputs={inputs} errors={errors} capacity={user.vehicle.capacity}
                   acceptedCount={accepted.length} originalTime={trip.departure.substring(11, 16)}
                   verb="save" onChange={handleChange} />
-               <input type="submit" value="Save changes" />
+               <input type="submit" value={busy ? "Saving…" : "Save changes"} disabled={busy} />
                <Link className="driver-center driver-strong" to={"/driver/trips/" + trip.id + "?tab=details"}>Discard changes</Link>
             </form>
          </div>
@@ -158,4 +154,4 @@ function EditTrip() {
    );
 }
 
-export default EditTrip;
+export default withDriverData(EditTrip);

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import data from "../shared/data";
 import NavBar from "../shared/NavBar";
 import DriverGuard from "./DriverGuard";
 import TopBar, { Banner, FieldError } from "./DriverUI";
 import utils from "./driverUtils";
+import { withDriverData, driverRequest } from "./driverApi";
 import "./Driver.css";
 import "./RecurringTrips.css";
 
@@ -55,6 +55,8 @@ function RecurringTrips() {
    const [seats, setSeats] = useState(startSeats);
    const [proposals, setProposals] = useState(user ? proposeTrips(user.schedule, startSeats) : []);
    const [published, setPublished] = useState(null);
+   const [busy, setBusy] = useState(false);
+   const [publishError, setPublishError] = useState("");
 
    if (!user || user.vehicleStatus !== "approved") {
       return <DriverGuard user={user} />;
@@ -162,12 +164,12 @@ function RecurringTrips() {
    const routeError = route.home === "" ? "Choose the area you drive from." : "";
    const blocked = dateError !== "" || clashCount > 0 || weekly === 0 || routeError !== "" || total === 0;
 
-   function handlePublish() {
-      if (blocked) {
+   async function handlePublish() {
+      if (blocked || busy) {
          return;
       }
-      // All or nothing (NFR-12): every occurrence was checked above before anything is saved.
-      const seriesId = utils.newId("s");
+      // All or nothing (NFR-12): the server checks every occurrence again before saving any of them.
+      const list = [];
       const usedDays = [];
       for (let i = 0; i < proposals.length; i++) {
          const p = proposals[i];
@@ -179,21 +181,24 @@ function RecurringTrips() {
          }
          const dates = occurrences(p);
          for (let k = 0; k < dates.length; k++) {
-            data.trips.push({
-               id: utils.newId("t"),
-               driverId: user.id,
+            list.push({
                origin: p.toCampus ? route.home : route.gate,
                destination: p.toCampus ? route.gate : route.home,
                pickup: pickupOf(p),
                departure: dates[k],
-               seats: Number(p.seats),
-               seatsLeft: Number(p.seats),
-               note: "",
-               status: "open",
-               seriesId: seriesId
+               seats: Number(p.seats)
             });
          }
       }
+      setBusy(true);
+      const result = await driverRequest("POST", "/driver/recurring", { trips: list });
+      setBusy(false);
+      if (!result.ok) {
+         setPublishError(result.data.error);
+         return;
+      }
+      setPublishError("");
+      const seriesId = result.data.seriesId;
       setPublished({
          total: total,
          weekly: weekly,
@@ -311,10 +316,11 @@ function RecurringTrips() {
                <p className="driver-strong">{weekly} weekly trips{firstDate !== "" && endDate !== "" ? " · " + utils.formatDay(firstDate) + " – " + utils.formatDate(endDate <= utils.termEnd ? endDate : utils.termEnd) : ""}</p>
                <p className="driver-hint">{total} trips will be published, each open on the board.</p>
             </div>
-            <button type="button" className="driver-button" disabled={blocked} onClick={handlePublish}>Publish {total} trips</button>
+            {publishError && <Banner type="warning"><p>{publishError}</p></Banner>}
+            <button type="button" className="driver-button" disabled={blocked || busy} onClick={handlePublish}>{busy ? "Publishing…" : "Publish " + total + " trips"}</button>
          </div>
       </div>
    );
 }
 
-export default RecurringTrips;
+export default withDriverData(RecurringTrips);

@@ -5,6 +5,7 @@ import NavBar from "../shared/NavBar";
 import DriverGuard from "./DriverGuard";
 import TopBar, { Toast, Pill, stateTone } from "./DriverUI";
 import utils from "./driverUtils";
+import { withDriverData } from "./driverApi";
 import "./Driver.css";
 import "./MyTrips.css";
 
@@ -187,4 +188,4 @@ function MyTrips() {
    );
 }
 
-export default MyTrips;
+export default withDriverData(MyTrips);

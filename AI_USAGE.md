@@ -202,21 +202,21 @@ I declare that the Usage Log and the attached evidence contain **all** of my AI 
 
 Signature: Ahmed Alshareef       Date: 1/12/2026 
 
-**Member: Abdulaziz Abdulrazaq – 202023120 –** 
+**Member: Abdulaziz Abdulrazaq – 202023120 – building the Driver back-end** 
 
 [X] **Option 1 – I used AI tools in this milestone.** 
 
-Tools and models: 
+Tools and models: Claude (Claude Opus 5.5) in the Claude desktop app (Cowork mode) 
 
-Purposes: 
+Purposes: I gave Claude the team back-end plan (TEAM_PLAN_BACKEND.md), the Milestone 5 brief and my Milestone 4 driver pages. Claude wrote the driver back-end, the Postman collection and my README section, connected the driver pages to the API, pushed the commits to GitHub and opened PR #32. I set the scope and the rules (no AI names in code or commits, follow the team plan), followed the work in the session and approved the merge. 
 
-Parts of the deliverable affected: 
+Parts of the deliverable affected: server/models/Trip.js, server/models/Rating.js, server/utils/driverTrips.js, server/controllers/driverController.js, server/routes/driver.js, server/server.js (route mounts), server/postman/driver.json, README.md (Driver routes), src/driver/ (driverApi.js, driverUtils.js and the driver pages), AI_USAGE.md 
 
-Usage Log IDs (Part C): 
+Usage Log IDs (Part C): C02 
 
 I declare that the Usage Log and the attached evidence contain **all** of my AI use in this milestone, with complete and unedited conversations, and that I understand and can explain all AI-assisted content I contributed. 
 
-Signature: Abdulaziz Abdulrazaq       Date: 
+Signature: Abdulaziz Abdulrazaq       Date: 5/12/2026 
 
 **Member: [Asim Khalid Al Ghamdi] – [202356250] –** 
 
@@ -257,6 +257,7 @@ _One row per conversation (_ _`C01` ,_ _`C02` , ...) or AI-generated artifact (_
 |**ID**|**Member**|**Tool**<br>**(model**<br>**)**|**Date**<br>**(s)**|**Purpose**|**Part of**<br>**delivera**<br>**ble**<br>**affected**|**What you**<br>**changed**<br>**and how**<br>**you**<br>**verified it**|**Evidence**<br>**file**|
 |---|---|---|---|---|---|---|---|
 |C01|Ahmed<br>Alshareef|Claude<br>(Claud<br>e Opus<br>5.5)|1/12<br>/202<br>6|The whole<br>conversation:<br>reviewing the team<br>back-end plan and my<br>own back-end files<br>(utils, config,<br>middleware, models,<br>controllers, routes,<br>seed, Postman<br>collection, README)<br>against the Milestone 5<br>brief and rubric. Claude<br>reviewed my code and<br>suggested fixes; I wrote<br>the code myself.|server/<br>(account<br>s and<br>shared<br>setup),<br>server/<br>postma<br>n/acco<br>unts.js<br>on,<br>READ<br>ME.md|Used the<br>reviews as<br>a checklist<br>and sent<br>each<br>revised file<br>back for<br>another<br>review. I<br>rejected<br>one<br>suggestion<br>(storing the<br>full time in<br>notification<br>dates) and<br>kept date-<br>only dates|https://<br>claude.ai/<br>share/<br>5f1839ad-<br>7228-<br>4760-<br>95c7-<br>0363aafdb<br>97a|
+|C02|Abdulaziz<br>Abdulrazaq|Claude<br>(Claude<br>Opus<br>5.5)|3–5<br>Dec<br>2026|One Cowork session: Claude built the driver back-end from the team plan (Trip and Rating models, helpers, controller, 12 routes under /api/driver), wrote the Postman collection and the README section, connected the driver pages to the API, uploaded the commits and opened PR #32.|server/ (driver files and route mounts), server/postman/driver.json, README.md, src/driver/|Claude checked the code with Node syntax checks, a route-loading check and a Parcel build, and compared every pushed file with the local copy. The in-memory database test could not run in the session, so the Postman collection is the main API test. I gave the rules and approved the merge.|Team 10 SWE 363-02 - Phase 5 - AI Evidence.zip: conversations/C02-Abdulaziz-Claude-driver-backend.pdf|
 
 
 
@@ -269,7 +270,7 @@ We confirm that this declaration is complete and accurate. We take full responsi
 |**Member name**|**KFUPM ID**|**Signature**|**Date**|
 |---|---|---|---|
 |Ahmed Alshareef|202359090|Ahmed Alshareef|1/12/2026|
-|Abdulaziz Abdulrazaq|202023120|||
+|Abdulaziz Abdulrazaq|202023120|Abdulaziz Abdulrazaq|5/12/2026|
 |Bader Alghamdi|20238650|||
 |Asim AlGhamdi|202356250|||
 
