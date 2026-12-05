@@ -1,0 +1,586 @@
+{
+  "info": {
+    "name": "UniRide Rider API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "email",
+      "value": "faisal.a@kfupm.edu.sa"
+    },
+    {
+      "key": "password",
+      "value": "password123"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "tripDate",
+      "value": ""
+    },
+    {
+      "key": "bookingId",
+      "value": ""
+    },
+    {
+      "key": "alertId",
+      "value": ""
+    },
+    {
+      "key": "availableBefore",
+      "value": ""
+    },
+    {
+      "key": "seatsBefore",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Reject credit history without sign-in",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/credits",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in as Faisal",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/signin",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{email}}\", \"password\": \"{{password}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"token\", pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ride-credit balance and history",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/credits"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const payload = pm.response.json();",
+              "pm.test(\"Available is balance minus held\", () => pm.expect(payload.available).to.eql(payload.balance - payload.held));",
+              "pm.test(\"Only Faisal’s entries appear\", () => pm.expect(payload.history.every(row => row.userId === \"u1\")).to.eql(true));",
+              "pm.collectionVariables.set(\"availableBefore\", payload.available);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read routes for search options",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/trips"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Destination options\", () => pm.expect(pm.response.json().destinations).to.include(\"KFUPM Gate 2\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "View future seeded trip",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/trips/t4"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const payload = pm.response.json();",
+              "pm.collectionVariables.set(\"tripDate\", payload.trip.departure.slice(0, 10));",
+              "pm.collectionVariables.set(\"seatsBefore\", payload.trip.seatsLeft);",
+              "pm.test(\"No plate or password is returned\", () => pm.expect(payload.driver.vehicle).not.to.have.property(\"plate\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Search for the future trip",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/trips?origin=Al-Rakah&destination=KFUPM%20Gate%202&date={{tripDate}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Finds seeded t4\", () => pm.expect(pm.response.json().map(trip => trip.id)).to.include(\"t4\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject invalid calendar date",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/trips?origin=Al-Rakah&destination=KFUPM%20Gate%202&date=2026-02-30"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing trip",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/trips/missing-trip"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Request open seat",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/bookings",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"tripId\": \"t4\", \"note\": \"I’ll be at the pharmacy.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const booking = pm.response.json();",
+              "pm.collectionVariables.set(\"bookingId\", booking.id);",
+              "pm.test(\"Starts pending\", () => pm.expect(booking.status).to.eql(\"pending\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject a duplicate request",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/bookings",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"tripId\": \"t4\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "My bookings only",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/bookings/mine"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No other rider’s booking\", () => pm.expect(pm.response.json().bookings.every(row => row.booking.riderId === \"u1\")).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse cancellation of another rider’s booking",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/bookings/b4"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancel pending request",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/bookings/{{bookingId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Cancelled and not late\", () => { const payload = pm.response.json(); pm.expect(payload.booking.status).to.eql(\"cancelled\"); pm.expect(payload.booking.late).to.eql(false); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Confirm credit was released once",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/credits"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const payload = pm.response.json();",
+              "pm.test(\"Available restored\", () => pm.expect(payload.available).to.eql(Number(pm.collectionVariables.get(\"availableBefore\"))));",
+              "pm.test(\"One release entry\", () => pm.expect(payload.history.filter(row => row.type === \"released\" && row.bookingId === pm.collectionVariables.get(\"bookingId\")).length).to.eql(1));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancellation leaves pending seat counts unchanged",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/trips/t4"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Seat count unchanged\", () => pm.expect(pm.response.json().trip.seatsLeft).to.eql(Number(pm.collectionVariables.get(\"seatsBefore\"))));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse invalid stars",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/bookings/b3/rating",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"stars\": 0, \"review\": \"\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse rating a cancelled booking",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/bookings/{{bookingId}}/rating",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"stars\": 5, \"review\": \"\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rating outside the seven-day window",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/bookings/b3/rating",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"stars\": 5, \"review\": \"Smooth trip.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Save a route alert",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/alerts",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"search\": {\"origin\": \"Al-Rakah\", \"destination\": \"KFUPM Gate 2\", \"date\": \"{{tripDate}}\", \"after\": \"06:00\", \"before\": \"22:00\"}, \"filters\": {\"seats\": \"2\"}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"alertId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List saved alerts",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/alerts"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Saved alert is listed\", () => pm.expect(pm.response.json().map(alert => alert.id)).to.include(pm.collectionVariables.get(\"alertId\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Delete saved alert",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/alerts/{{alertId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verify the alert is gone",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/alerts"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No deleted alert\", () => pm.expect(pm.response.json().map(alert => alert.id)).not.to.include(pm.collectionVariables.get(\"alertId\")));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
