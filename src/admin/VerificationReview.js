@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import data from "../shared/data";
 import formatDate from "../auth/dates";
 import AdminLayout from "./AdminLayout";
 import admin from "./adminData";
+import api from "../auth/api";
 import { Pill, Modal } from "./AdminUI";
 import "./Admin.css";
 import "./VerificationReview.css";
@@ -20,78 +20,75 @@ const reasons = [
 function VerificationReview() {
    const navigate = useNavigate();
    const { userId } = useParams();
-   const user = data.users.find(u => u.id === userId && u.role === "user");
 
+   const [info, setInfo] = useState(null);
+   const [loadError, setLoadError] = useState("");
    const [showReject, setShowReject] = useState(false);
    const [reason, setReason] = useState("");
    const [note, setNote] = useState("");
    const [errors, setErrors] = useState({});
    const [message, setMessage] = useState("");
 
-   // Wrong link: no such user or no vehicle
-   if (!user || !user.vehicle) {
+   // GET /api/admin/verifications/:userId → user, plateOwner, startingCredits, previousRejections
+   useEffect(() => {
+      api.request("GET", "/admin/verifications/" + userId).then(result => {
+         if (result.ok) {
+            setInfo(result.data);
+         }
+         else {
+            setLoadError(result.data.error);
+         }
+      });
+   }, [userId]);
+
+   // Wrong link: no such user or no vehicle (the server answers 404)
+   if (!info) {
       return (
          <AdminLayout title="Verifications">
             <Link className="admin-back" to="/admin/verifications">← Verifications</Link>
-            <p className="admin-banner error">This submission was not found.</p>
+            {loadError ? <p className="admin-banner error">{loadError}</p> : <p>Loading…</p>}
          </AdminLayout>
       );
    }
 
-   // Plate check: does a verified account already use this plate? (FR-A2 step 3)
-   const plateOwner = data.users.find(u => u.id !== user.id && u.vehicleStatus === "approved" &&
-      u.vehicle && u.vehicle.plate === user.vehicle.plate);
+   const user = info.user;
+   // Plate check is done by the server (FR-A2 step 3)
+   const plateOwner = info.plateOwner;
    const isPending = user.vehicleStatus === "pending";
    const plate = admin.formatPlate(user.vehicle.plate);
 
    // Info for the Applicant panel
-   const starting = data.credits.find(c => c.userId === user.id && c.type === "starting");
-   const rejections = user.vehicleRejections || 0;
+   const starting = info.startingCredits;
+   const rejections = info.previousRejections;
 
-   // [2] Approve: still pending + plate free → approved, notified, audit (FR-A2 step 4)
-   function handleApprove() {
-      if (user.vehicleStatus !== "pending") {
-         setMessage("This submission is no longer pending.");
+   // Both buttons send PATCH /api/admin/verifications/:userId. The server notifies the user and writes the audit entry.
+   async function sendDecision(body) {
+      const result = await api.request("PATCH", "/admin/verifications/" + user.id, body);
+      if (!result.ok) {
+         if (result.status === 400) {
+            setErrors(result.data.fields || {});
+         }
+         else {
+            // 409: no longer pending, or the plate now belongs to a verified account
+            setShowReject(false);
+            setMessage(result.data.error);
+         }
          return;
       }
+      navigate("/admin/verifications", { state: { toast: result.data.message, tab: "pending" } });
+   }
+
+   // [2] Approve (FR-A2 step 4)
+   function handleApprove() {
       if (plateOwner) {
          return;
       }
-      user.vehicleStatus = "approved";
-      // Starting credits are NOT given again (A-03): they were given when the email was verified.
-      admin.notify(user.id, "accepted", "Vehicle approved",
-         "Your " + user.vehicle.make + " " + user.vehicle.model + " was approved. You can now post trips.", "/driver");
-      admin.addAudit("Approved vehicle", user.id, "Plate " + plate);
-      navigate("/admin/verifications", { state: { toast: "Approved. " + user.name + " can now post trips and has been notified.", tab: "pending" } });
+      sendDecision({ decision: "approve" });
    }
 
    // [3] Reject: reason required, note ≤ 500 (FR-A2 steps 3 and 5)
    function handleReject() {
-      const newErrors = {};
-      if (reason === "") {
-         newErrors.reason = "A reason is required to reject.";
-      }
-      if (note.length > 500) {
-         newErrors.note = "Note must be 500 characters or fewer.";
-      }
-      setErrors(newErrors);
-      if (newErrors.reason || newErrors.note) {
-         return;
-      }
-      if (user.vehicleStatus !== "pending") {
-         setShowReject(false);
-         setMessage("This submission is no longer pending.");
-         return;
-      }
-
-      user.vehicleStatus = "rejected";
-      // auth/Account.js shows rejectReason to the user with "Update and resubmit"
-      user.rejectReason = reason + (note.trim() ? " — " + note.trim() : "");
-      user.vehicleRejections = rejections + 1;
-      admin.notify(user.id, "info", "Vehicle not approved",
-         "Reason: " + user.rejectReason + ". Open Account, update your vehicle details and resubmit.", "/account");
-      admin.addAudit("Rejected vehicle", user.id, user.rejectReason);
-      navigate("/admin/verifications", { state: { toast: "Rejected. " + user.name + " was notified with the steps to resubmit.", tab: "pending" } });
+      sendDecision({ decision: "reject", reason: reason, note: note });
    }
 
    function closeReject() {
