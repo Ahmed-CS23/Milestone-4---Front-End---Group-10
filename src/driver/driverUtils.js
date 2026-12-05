@@ -20,21 +20,6 @@ const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const HOUR = 60 * 60 * 1000;
 
-// One trip that departed 3 hours ago, so "Awaiting completion" (WF-30, WF-40) can be tried.
-function addDemoTrip() {
-   if (data.driverDemoAdded) {
-      return;
-   }
-   data.driverDemoAdded = true;
-   data.trips.push({
-      id: "td1", driverId: "u2", origin: "KFUPM Gate 2", destination: "Al-Khobar",
-      pickup: "KFUPM Gate 2", departure: toInputValue(new Date(Date.now() - 3 * HOUR)),
-      seats: 3, seatsLeft: 1, note: "", status: "open"
-   });
-   data.bookings.push({ id: "bd1", tripId: "td1", riderId: "u3", status: "accepted", note: "", late: false });
-   data.bookings.push({ id: "bd2", tripId: "td1", riderId: "u1", status: "accepted", note: "Gate 2 bus stop please.", late: false });
-}
-
 function pad(n) {
    return n < 10 ? "0" + n : "" + n;
 }
@@ -203,6 +188,10 @@ function getBalance(userId) {
 }
 
 function getAvailableCredits(userId) {
+   // From the API (GET /credits) when the driver data has been loaded.
+   if (data.creditSummary && data.creditSummary.userId === userId) {
+      return data.creditSummary.available;
+   }
    const held = data.bookings.filter(b => b.riderId === userId &&
       (b.status === "pending" || b.status === "accepted")).length;
    return getBalance(userId) - held;
@@ -271,7 +260,6 @@ function seriesEnd(seriesId) {
    return last;
 }
 
-addDemoTrip();
 
 const driverUtils = {
    areas: areas,
@@ -279,7 +267,6 @@ const driverUtils = {
    termEnd: termEnd,
    days: days,
    pad: pad,
-   addDemoTrip: addDemoTrip,
    toInputValue: toInputValue,
    formatTime: formatTime,
    formatDay: formatDay,

@@ -4,6 +4,7 @@ import NavBar from "../shared/NavBar";
 import DriverGuard from "./DriverGuard";
 import TopBar, { Pill } from "./DriverUI";
 import utils from "./driverUtils";
+import { withDriverData } from "./driverApi";
 import "./Driver.css";
 import "./DriverDashboard.css";
 
@@ -97,4 +98,4 @@ function DriverDashboard() {
    );
 }
 
-export default DriverDashboard;
+export default withDriverData(DriverDashboard);
