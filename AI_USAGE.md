@@ -2,7 +2,7 @@
 
 Use this template by fill it in, and export it as PDF. See the <u>AI Usage Guidelines</u> for the rules. 
 
-# **PHASE 5:** 
+# **PHASE 4:** 
 
 ### **Part A – Team Information** 
 
