@@ -5,6 +5,7 @@ const User = require("../models/User");
 const Notification = require("../models/Notification");
 const Message = require("../models/Message");
 const sampleData = require("./sampleData");
+const seedAdmin = require("./adminSeed");
 
 function withMongoId(item) {
    const copy = { ...item, _id: item.id };
@@ -53,6 +54,8 @@ async function seed() {
    for (let i = 0; i < empty.length; i++) {
       await mongoose.connection.collection(empty[i]).deleteMany({});
    }
+
+   await seedAdmin();
 
    console.log("Sample data loaded: " + sampleData.users.length + " users, " + sampleData.trips.length + " trips, " + sampleData.bookings.length + " bookings, " + sampleData.credits.length + " credits.");
    await mongoose.disconnect();
