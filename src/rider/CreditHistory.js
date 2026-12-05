@@ -1,8 +1,6 @@
-import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import data from "../shared/data";
 import NavBar from "../shared/NavBar";
-import { expireRideRequests, rideCredits } from "./MyRides";
+import { RiderLoadState, useRiderData } from "./riderApi";
 import "./CreditHistory.css";
 
 const pageSize = 20;
@@ -17,7 +15,7 @@ function CreditEntry({ entry }) {
    const date = new Date(entry.date);
    const validDate = !isNaN(date.getTime());
    const admin = entry.type === "admin";
-   const reviewer = admin && data.users.find((user) => user.id === entry.adminId);
+
    const changesAvailability = entry.type === "held" || entry.type === "released";
    const sign = entry.amount < 0 ? "−" : entry.amount > 0 ? "+" : "";
    let tone = "";
@@ -30,7 +28,7 @@ function CreditEntry({ entry }) {
             <strong>{transactionTypes[entry.type] || entry.type}</strong>
             <p>{entry.label}</p>
             {admin && entry.justification && <p><q>{entry.justification}</q></p>}
-            {reviewer && <p className="rider-credit-muted">— Admin {reviewer.name}</p>}
+            {admin && entry.adminName && <p className="rider-credit-muted">— Admin {entry.adminName}</p>}
             <p className="rider-credit-muted">
                {validDate ? <time dateTime={entry.date}>{date.toLocaleDateString("en-GB", dateFormat)}</time> : "Date unavailable"}
             </p>
@@ -55,32 +53,19 @@ function CreditHistory() {
    const requestedFilter = params.get("type");
    const filter = filterKeys.includes(requestedFilter) ? requestedFilter : "all";
    const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
-   const refreshHistory = useState(0)[1];
-   const user = data.users.find((entry) => entry.id === data.session.userId);
-   let message = "";
-   if (!user) message = "Sign in to view your credit history.";
-   else if (user.status === "suspended") message = "Your account is suspended.";
-   else if (!user.verified) message = "Verify your email before viewing your credit history.";
+   const { response } = useRiderData("/credits");
 
-   useEffect(() => {
-      if (!message && expireRideRequests(user.id)) refreshHistory((version) => version + 1);
-   });
-
-   if (message) return <>
+   if (!response || !response.ok) return <>
       <NavBar />
       <main className="rider-credit-page">
          <h1>Credit history</h1>
-         <p>{message}</p>
-         {!user && <Link to="/account/sign-in">Sign in</Link>}
+         <RiderLoadState response={response} />
       </main>
    </>;
 
-   const credits = rideCredits(user.id);
-   const entries = data.credits.filter((entry) => {
-      if (entry.userId !== user.id) return false;
-      if (filter === "all") return true;
-      return entry.type === filter || (filter === "earned" && entry.type === "starting");
-   }).sort(newestFirst);
+   const credits = response.data;
+   const entries = credits.history.filter(entry => filter === "all" || entry.type === filter ||
+      (filter === "earned" && entry.type === "starting")).sort(newestFirst);
    const pages = Math.max(1, Math.ceil(entries.length / pageSize));
    const currentPage = Math.min(page, pages);
    const start = (currentPage - 1) * pageSize;
@@ -99,7 +84,7 @@ function CreditHistory() {
          <Link to="/rider/rides">← Back to My Rides</Link>
          <h1>Credit history</h1>
          <dl className="rider-credit-card rider-credit-row" aria-label="Credit summary">
-            <div><dt>Balance</dt><dd>{credits.available + credits.held}</dd></div>
+            <div><dt>Balance</dt><dd>{credits.balance}</dd></div>
             <div><dt>Available</dt><dd>{credits.available}</dd></div>
             <div><dt>Held</dt><dd>{credits.held}</dd></div>
          </dl>
