@@ -1,13 +1,29 @@
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import data from "../shared/data";
 import admin from "./adminData";
+import api from "../auth/api";
 import "./AdminLayout.css";
 
 // The frame around every admin page: sidebar on the left, title bar on top (Figma WF-51 to WF-58).
 // Usage: <AdminLayout title="Users"> ...page content... </AdminLayout>
 function AdminLayout(props) {
     const navigate = useNavigate();
+    const location = useLocation();
     const signedIn = admin.getAdmin();
+    const [counts, setCounts] = useState({ pendingVerifications: 0, openReports: 0, pendingApprovals: 0 });
+
+    // Badge numbers come from the server. Fetched again on every page change, so they stay current after an action.
+    useEffect(() => {
+        if (!signedIn) {
+            return;
+        }
+        api.request("GET", "/admin/counts").then(result => {
+            if (result.ok) {
+                setCounts(result.data);
+            }
+        });
+    }, [location.pathname, props.refreshKey]);
 
     // Admins only (NFR-04). Anyone else gets this screen instead of the page.
     if (!signedIn) {
@@ -21,9 +37,9 @@ function AdminLayout(props) {
     }
 
     // Numbers for the pink badges in the sidebar.
-    const pendingVerifications = data.users.filter(e => e.vehicleStatus === "pending").length;
-    const openReports = data.reports.filter(e => e.status !== "closed").length;
-    const pendingApprovals = data.creditApprovals.filter(e => e.status === "pending").length;
+    const pendingVerifications = counts.pendingVerifications;
+    const openReports = counts.openReports;
+    const pendingApprovals = counts.pendingApprovals;
 
     const links = [
         { to: "/admin", label: "Dashboard", count: 0 },
@@ -35,7 +51,9 @@ function AdminLayout(props) {
     ];
 
     function handleSignOut() {
+        api.request("POST", "/auth/signout");
         data.session.userId = null;
+        data.session.token = null;
         navigate("/admin/sign-in");
     }
 

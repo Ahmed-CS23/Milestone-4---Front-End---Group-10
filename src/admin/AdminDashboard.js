@@ -1,77 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import data from "../shared/data";
 import formatDate from "../auth/dates";
 import AdminLayout from "./AdminLayout";
 import admin from "./adminData";
+import api from "../auth/api";
 import "./AdminDashboard.css";
 
-// ---------- Part 1: work out every number for a date range (FR-A8 step 2) ----------
-function getStats(from, to) {
-   // Trips that depart inside the range
-   const trips = data.trips.filter(t => admin.inRange(t.departure, from, to));
-   const tripIds = trips.map(t => t.id);
-
-   // Seats filled = accepted or completed bookings on those trips
-   const seats = data.bookings.filter(b => tripIds.includes(b.tripId) &&
-       (b.status === "accepted" || b.status === "completed"));
-
-   // Completion rate = completed ÷ departed
-   const now = new Date();
-   const departed = trips.filter(t => new Date(t.departure) < now &&
-       t.status !== "cancelled" && t.status !== "removed");
-   const completed = departed.filter(t => t.status === "completed");
-
-   // New verified accounts = starting credits given in the range (FR-R1 step 6 gives them on verification)
-   const newAccounts = data.credits.filter(c => c.type === "starting" && admin.inRange(c.date, from, to));
-
-   // Credits in circulation = sum of every user's balance (same rule as driverUtils.getBalance)
-   let credits = 0;
-   for (let i = 0; i < data.credits.length; i++) {
-      const c = data.credits[i];
-      if (c.type === "starting" || c.type === "earned" || c.type === "spent" || c.type === "admin") {
-         credits = credits + c.amount;
-      }
-   }
-
-   // Top routes: group trips by "origin → destination"
-   const routes = {};
-   trips.forEach(t => {
-      const name = t.origin + " → " + t.destination;
-      if (!routes[name]) {
-         routes[name] = { name: name, trips: 0, seats: 0 };
-      }
-      routes[name].trips = routes[name].trips + 1;
-      routes[name].seats = routes[name].seats + seats.filter(b => b.tripId === t.id).length;
-   });
-   const topRoutes = Object.values(routes).sort((a, b) => b.trips - a.trips).slice(0, 5);
-
-   // Seats filled per day, for the bar chart
-   const perDay = {};
-   seats.forEach(b => {
-      const trip = trips.find(t => t.id === b.tripId);
-      const day = trip.departure.substring(0, 10);
-      perDay[day] = (perDay[day] || 0) + 1;
-   });
-   const days = Object.keys(perDay).sort().map(day => ({ day: day, seats: perDay[day] }));
-
-   const openReports = data.reports.filter(r => r.status !== "closed");
-
-   return {
-      activeTrips: trips.filter(t => t.status === "open" || t.status === "full").length,
-      seatsFilled: seats.length,
-      completionRate: departed.length > 0 ? Math.round(completed.length / departed.length * 100) + "%" : "—",
-      credits: credits,
-      newAccounts: newAccounts.length,
-      openReports: openReports.length,
-      escalated: openReports.filter(r => r.status === "escalated").length,
-      pendingVerifications: data.users.filter(u => u.vehicleStatus === "pending").length,
-      pendingApprovals: data.creditApprovals.filter(a => a.status === "pending").length,
-      topRoutes: topRoutes,
-      days: days,
-      hasData: trips.length > 0 || newAccounts.length > 0
-   };
-}
+// ---------- Part 1: the numbers come from GET /api/admin/dashboard (FR-A8 step 2) ----------
 
 // ---------- Part 2: the page ----------
 function AdminDashboard() {
@@ -83,8 +18,21 @@ function AdminDashboard() {
    const [rangeError, setRangeError] = useState("");
    const [exporting, setExporting] = useState(false);
    const [toast, setToast] = useState("");
+   const [stats, setStats] = useState(null);
+   const [loadError, setLoadError] = useState("");
 
-   const stats = getStats(range.from, range.to);
+   // Run again whenever Apply or Reset changes the range
+   useEffect(() => {
+      api.request("GET", "/admin/dashboard?from=" + range.from + "&to=" + range.to).then(result => {
+         if (result.ok) {
+            setStats(result.data.stats);
+            setLoadError("");
+         }
+         else {
+            setLoadError(result.data.error);
+         }
+      });
+   }, [range]);
    const termText = "Term 261 (" + formatDate(admin.termStart) + " – " + formatDate(admin.termEnd) + ")";
 
    // [1] Apply: start before end, inside the term (FR-A8 step 3)
@@ -145,6 +93,10 @@ function AdminDashboard() {
       }, 500);
    }
 
+   if (!stats) {
+      return <AdminLayout title="Dashboard"><p>{loadError || "Loading…"}</p></AdminLayout>;
+   }
+
    const maxSeats = Math.max(1, ...stats.days.map(d => d.seats));
 
    return (
@@ -169,6 +121,7 @@ function AdminDashboard() {
 
           {rangeError && <p className="dash-error" role="alert">⚠ {rangeError} Statistics were not refreshed.</p>}
           {toast && <p className="dash-toast" role="status">✓ {toast}</p>}
+          {loadError && <p className="dash-error" role="alert">⚠ {loadError}</p>}
 
           {!stats.hasData && (
               <div className="dash-empty">

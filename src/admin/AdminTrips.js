@@ -1,13 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import data from "../shared/data";
 import utils from "../driver/driverUtils";
+import api from "../auth/api";
 import AdminLayout from "./AdminLayout";
 import { Pill } from "./AdminUI";
 import "./Admin.css";
 import "./AdminTrips.css";
-
-const PAGE_SIZE = 10;
 
 // Colour for each trip state (same states as the driver pages)
 const tones = { open: "green", full: "amber", awaiting: "blue", completed: "green", cancelled: "grey", removed: "red", expired: "grey" };
@@ -22,6 +20,25 @@ function AdminTrips() {
    const [filters, setFilters] = useState(inputs);
    const [error, setError] = useState("");
    const [page, setPage] = useState(1);
+   const [result, setResult] = useState(null);   // { trips, total, page, pages, pageSize } from the server
+
+   // GET /api/admin/trips. The server filters, sorts (newest first) and pages.
+   useEffect(() => {
+      const query = "?status=" + encodeURIComponent(filters.status) +
+         "&from=" + encodeURIComponent(filters.from) +
+         "&to=" + encodeURIComponent(filters.to) +
+         "&route=" + encodeURIComponent(filters.route.trim()) +
+         "&driver=" + encodeURIComponent(filters.driver.trim()) +
+         "&page=" + page;
+      api.request("GET", "/admin/trips" + query).then(response => {
+         if (response.ok) {
+            setResult(response.data);
+         }
+         else {
+            setError(response.data.error);
+         }
+      });
+   }, [filters, page]);
 
    function handleChange(event) {
       const name = event.target.name;
@@ -40,29 +57,15 @@ function AdminTrips() {
       setPage(1);
    }
 
-   // Build the list: newest departure first, then apply every filter
-   const route = filters.route.trim().toLowerCase();
-   const driver = filters.driver.trim().toLowerCase();
-   const trips = data.trips
-       .slice()
-       .sort((a, b) => b.departure.localeCompare(a.departure))
-       .filter(t => {
-          const state = utils.getTripState(t);
-          const day = t.departure.substring(0, 10);
-          const routeText = (t.origin + " " + t.destination + " " + t.pickup).toLowerCase();
-          const driverName = utils.getUserName(t.driverId).toLowerCase();
-          return (filters.status === "all" || state === filters.status) &&
-              (filters.from === "" || day >= filters.from) &&
-              (filters.to === "" || day <= filters.to) &&
-              (route === "" || routeText.includes(route)) &&
-              (driver === "" || driverName.includes(driver));
-       });
+   if (!result) {
+      return <AdminLayout title="Trips"><p>{error || "Loading…"}</p></AdminLayout>;
+   }
 
-   // Pagination
-   const pages = Math.max(1, Math.ceil(trips.length / PAGE_SIZE));
-   const shown = trips.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-   const first = trips.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-   const last = (page - 1) * PAGE_SIZE + shown.length;
+   // Pagination numbers come from the server
+   const trips = result.trips;
+   const pages = result.pages;
+   const first = result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
+   const last = (result.page - 1) * result.pageSize + trips.length;
 
    return (
        <AdminLayout title="Trips">
@@ -106,16 +109,16 @@ function AdminTrips() {
                     <tr><th>Trip</th><th>Departure</th><th>Route</th><th>Driver</th><th>Seats</th><th>Status</th><th>Reports</th></tr>
                     </thead>
                     <tbody>
-                    {shown.map(t => {
-                       const state = utils.getTripState(t);
-                       const reports = data.reports.filter(r => r.tripId === t.id).length;
+                    {trips.map(t => {
+                       const state = t.state;
+                       const reports = t.reports;
                        return (
                            <tr key={t.id} className={reports > 0 ? "flagged" : ""}
                                onClick={() => navigate("/admin/trips/" + t.id)}>
                               <td><Link to={"/admin/trips/" + t.id}>{t.id.toUpperCase()}</Link></td>
                               <td>{utils.formatDeparture(t.departure)}</td>
                               <td>{t.origin} → {t.destination}</td>
-                              <td>{utils.getUserName(t.driverId)}</td>
+                              <td>{t.driverName}</td>
                               <td>{t.seats - t.seatsLeft}/{t.seats}</td>
                               <td><Pill tone={tones[state]}>{utils.stateText[state]}</Pill></td>
                               <td>{reports}</td>
@@ -128,7 +131,7 @@ function AdminTrips() {
           )}
 
           <div className="trips-pager">
-             <span className="admin-muted">Showing {first}–{last} of {trips.length}</span>
+             <span className="admin-muted">Showing {first}–{last} of {result.total}</span>
              <div>
                 <button type="button" className="admin-button secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
                 <button type="button" className="admin-button secondary" disabled={page === pages} onClick={() => setPage(page + 1)}>Next</button>

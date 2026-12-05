@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import data from "../shared/data";
 import formatDate from "../auth/dates";
 import AdminLayout from "./AdminLayout";
 import admin from "./adminData";
+import api from "../auth/api";
 import { Toast } from "./AdminUI";
 import "./Admin.css";
 
@@ -15,10 +15,24 @@ function Verifications() {
 
    const [tab, setTab] = useState(fromReview.tab || "pending");
 
-   // Every user who submitted a vehicle, oldest first
-   const submitted = data.users
-       .filter(u => u.vehicle && u.role === "user")
-       .sort((a, b) => (a.vehicleSubmittedAt || "").localeCompare(b.vehicleSubmittedAt || ""));
+   const [submitted, setSubmitted] = useState(null);
+   const [error, setError] = useState("");
+
+   // GET /api/admin/verifications → every user who submitted a vehicle, oldest first
+   useEffect(() => {
+      api.request("GET", "/admin/verifications").then(result => {
+         if (result.ok) {
+            setSubmitted(result.data.users);
+         }
+         else {
+            setError(result.data.error);
+         }
+      });
+   }, []);
+
+   if (!submitted) {
+      return <AdminLayout title="Verifications"><p>{error || "Loading…"}</p></AdminLayout>;
+   }
 
    const pending = submitted.filter(u => u.vehicleStatus === "pending");
    const rejected = submitted.filter(u => u.vehicleStatus === "rejected");
