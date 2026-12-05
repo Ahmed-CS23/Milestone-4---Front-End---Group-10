@@ -1,10 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import data from "../shared/data";
 import formatDate from "../auth/dates";
 import utils from "../driver/driverUtils";
 import AdminLayout from "./AdminLayout";
-import admin from "./adminData";
+import api from "../auth/api";
 import { Pill } from "./AdminUI";
 import "./Admin.css";
 import "./Reports.css";
@@ -23,104 +22,79 @@ const statusTones = { open: "blue", investigating: "blue", escalated: "amber", c
 function ReportDetails() {
    const navigate = useNavigate();
    const { reportId } = useParams();
-   const report = data.reports.find(r => r.id === reportId);
 
+   const [info, setInfo] = useState(null);   // { report, isParty, trip, subject, reporter }
+   const [loadError, setLoadError] = useState("");
    const [outcome, setOutcome] = useState("");
    const [note, setNote] = useState("");
    const [errors, setErrors] = useState({});
    const [message, setMessage] = useState("");
 
-   if (!report) {
+   // GET /api/admin/reports/:id: the server works out both parties' histories
+   useEffect(() => {
+      api.request("GET", "/admin/reports/" + reportId).then(result => {
+         if (result.ok) {
+            setInfo(result.data);
+         }
+         else {
+            setLoadError(result.data.error);
+         }
+      });
+   }, [reportId]);
+
+   if (!info) {
       return (
          <AdminLayout title="Reports">
             <Link className="admin-back" to="/admin/reports">← Reports</Link>
-            <p className="admin-banner error">This report was not found.</p>
+            {loadError ? <p className="admin-banner error">{loadError}</p> : <p>Loading…</p>}
          </AdminLayout>
       );
    }
 
-   const trip = data.trips.find(t => t.id === report.tripId);
-   const reporterName = utils.getUserName(report.reporterId);
-   const subjectName = utils.getUserName(report.subjectId);
-   const reporterIsAdmin = admin.roleText(report.reporterId, report.tripId) === "admin";
+   const report = info.report;
+   const trip = info.trip;
+   const subject = info.subject;
+   const reporter = info.reporter;
+   const reporterName = report.reporterName;
+   const subjectName = report.subjectName;
+   const reporterIsAdmin = report.reporterRole === "admin";
 
-   // An administrator may not act on a report they are part of (FR-A5 step 4)
-   const isParty = report.reporterId === data.session.userId || report.subjectId === data.session.userId;
+   // An administrator may not act on a report they are part of (FR-A5 step 4). The server checks it too.
+   const isParty = info.isParty;
    const isClosed = report.status === "closed";
 
-   // Subject history
-   const ratings = data.ratings.filter(r => r.toId === report.subjectId && !r.deleted);
-   const lateCancels = data.bookings.filter(b => b.riderId === report.subjectId && b.late).length;
-   const earlier = data.reports.filter(r => r.subjectId === report.subjectId && r.id !== report.id);
-
-   // Reporter history
-   const reporterRatings = data.ratings.filter(r => r.toId === report.reporterId && !r.deleted);
-   const filed = data.reports.filter(r => r.reporterId === report.reporterId);
-   const upheld = filed.filter(r => r.outcome === "Warn" || r.outcome === "Suspend").length;
-
-   function ratingText(list, userId) {
-      const value = utils.getRatingValue(userId);
-      return value === "" ? "No ratings yet" : value + " (" + list.length + ")";
+   // rating is { rating, count } or null
+   function ratingText(rating) {
+      return rating ? rating.rating + " (" + rating.count + ")" : "No ratings yet";
    }
 
    // [2] Submit outcome (FR-A5 steps 4–5)
-   function handleSubmit(event) {
+   async function handleSubmit(event) {
       event.preventDefault();
-      const newErrors = {};
-      if (outcome === "") {
-         newErrors.outcome = "Choose an outcome.";
-      }
-      if (note.trim() === "") {
-         newErrors.note = "An outcome note is required.";
-      }
-      else if (note.length > 500) {
-         newErrors.note = "Note must be 500 characters or fewer.";
-      }
-      setErrors(newErrors);
-      if (newErrors.outcome || newErrors.note) {
-         return;
-      }
-      if (report.status === "closed") {
-         setMessage("This report was already closed by another administrator.");
-         return;
-      }
 
-      // Suspend continues to the suspension form (WF-56b). The report closes when the suspension is confirmed.
+      // Suspend continues to the suspension form (WF-56b). The suspend route closes the report (it gets reportId).
       if (outcome === "suspend") {
+         if (note.trim() === "") {
+            setErrors({ note: "An outcome note is required." });
+            return;
+         }
          navigate("/admin/users/" + report.subjectId, { state: { suspendFor: report.id, reason: note.trim() } });
          return;
       }
 
-      const chosen = outcomes.find(o => o.value === outcome);
-
-      // Escalate moves the report to the Escalated queue instead of closing it (A-23)
-      if (outcome === "escalate") {
-         report.status = "escalated";
-         report.note = note.trim();
-         const entry = admin.addAudit("Escalated report", report.id, note.trim());
-         navigate("/admin/reports", { state: { tab: "open", toast: report.id + " moved to the Escalated queue. Audit entry " + entry.id + " written." } });
+      // Dismiss, Warn or Escalate: the server closes/escalates, notifies and writes the audit entry
+      const result = await api.request("PATCH", "/admin/reports/" + report.id, { outcome: outcome, note: note });
+      if (!result.ok) {
+         if (result.status === 400) {
+            setErrors(result.data.fields || {});
+         }
+         else {
+            setErrors({});
+            setMessage(result.data.error);   // 403 conflict of interest, 409 already closed
+         }
          return;
       }
-
-      // Dismiss or Warn: close the report and tell the people involved
-      report.status = "closed";
-      report.outcome = chosen.short;
-      report.note = note.trim();
-      report.closedBy = data.session.userId;
-
-      admin.notify(report.reporterId, "report", "Report reviewed",
-         "Your report " + report.id + " about " + subjectName + " was reviewed by an administrator.", "/account/notifications");
-      let toast = report.id + " closed — outcome: " + chosen.short + ". " + reporterName + " was told it was reviewed;";
-      if (outcome === "warn") {
-         admin.notify(report.subjectId, "report", "Warning from UniRide",
-            "An administrator reviewed a report about you (" + report.category + "): " + note.trim(), "/account/notifications");
-         toast = toast + " " + subjectName + " was notified of the warning.";
-      }
-      else {
-         toast = toast + " no action against " + subjectName + ".";
-      }
-      const entry = admin.addAudit("Closed report: " + chosen.short, report.id, note.trim());
-      navigate("/admin/reports", { state: { tab: "open", toast: toast + " Audit entry " + entry.id + " written." } });
+      navigate("/admin/reports", { state: { tab: "open", toast: result.data.message } });
    }
 
    return (
@@ -135,8 +109,8 @@ function ReportDetails() {
             <div className="report-column">
                <section className="admin-panel">
                   <h2>Report</h2>
-                  <div className="admin-row"><span>Reporter</span><span>{reporterName} ({admin.roleText(report.reporterId, report.tripId)})</span></div>
-                  <div className="admin-row"><span>Subject</span><span>{subjectName} ({admin.roleText(report.subjectId, report.tripId)})</span></div>
+                  <div className="admin-row"><span>Reporter</span><span>{reporterName} ({report.reporterRole})</span></div>
+                  <div className="admin-row"><span>Subject</span><span>{subjectName} ({report.subjectRole})</span></div>
                   <div className="admin-row"><span>Trip</span><span>{trip ? trip.id.toUpperCase() + " · " + utils.formatDeparture(trip.departure) : "No trip linked"}</span></div>
                   <div className="admin-row"><span>Submitted</span><span>{formatDate(report.date)}</span></div>
                   <div className="admin-row"><span>Description</span><span>“{report.details}”</span></div>
@@ -148,8 +122,8 @@ function ReportDetails() {
                   {trip && (
                      <>
                         <p className="admin-muted">
-                           {trip.origin} → {trip.destination} · {utils.stateText[utils.getTripState(trip)]} ·{" "}
-                           {data.bookings.filter(b => b.tripId === trip.id && b.status === "completed").length} riders travelled
+                           {trip.origin} → {trip.destination} · {utils.stateText[trip.state]} ·{" "}
+                           {trip.travelled} riders travelled
                         </p>
                         <Link to={"/admin/trips/" + trip.id}>Open trip (admin view)</Link>
                      </>
@@ -161,11 +135,11 @@ function ReportDetails() {
             <div className="report-column">
                <section className="admin-panel">
                   <h2>Subject history — {subjectName}</h2>
-                  <div className="admin-row"><span>Rating</span><span>{ratingText(ratings, report.subjectId)}</span></div>
-                  <div className="admin-row"><span>Completed trips</span><span>{utils.getCompletedCount(report.subjectId)}</span></div>
-                  <div className="admin-row"><span>Late cancellations</span><span>{lateCancels}</span></div>
+                  <div className="admin-row"><span>Rating</span><span>{ratingText(subject.rating)}</span></div>
+                  <div className="admin-row"><span>Completed trips</span><span>{subject.completedTrips}</span></div>
+                  <div className="admin-row"><span>Late cancellations</span><span>{subject.lateCancellations}</span></div>
                   <div className="admin-row"><span>Earlier reports</span>
-                     <span>{earlier.length === 0 ? "None" : earlier.map(r => (
+                     <span>{subject.earlierReports.length === 0 ? "None" : subject.earlierReports.map(r => (
                         <span key={r.id} style={{ display: "block" }}>{r.id} · {r.outcome || r.status} ({formatDate(r.date).slice(0, -5)})</span>
                      ))}</span>
                   </div>
@@ -174,8 +148,8 @@ function ReportDetails() {
 
                <section className="admin-panel">
                   <h2>{reporterIsAdmin ? "Reporter" : "Reporter history — " + reporterName}</h2>
-                  <div className="admin-row"><span>Rating</span><span>{reporterIsAdmin ? "—" : ratingText(reporterRatings, report.reporterId)}</span></div>
-                  <div className="admin-row"><span>Reports filed</span><span>{reporterIsAdmin ? "—" : filed.length + " (" + upheld + " upheld)"}</span></div>
+                  <div className="admin-row"><span>Rating</span><span>{reporterIsAdmin ? "—" : ratingText(reporter.rating)}</span></div>
+                  <div className="admin-row"><span>Reports filed</span><span>{reporterIsAdmin ? "—" : reporter.reportsFiled + " (" + reporter.upheld + " upheld)"}</span></div>
                </section>
             </div>
 
@@ -184,7 +158,7 @@ function ReportDetails() {
                <h2>Outcome</h2>
 
                {isClosed && (
-                  <p>Closed with outcome <strong>{report.outcome}</strong>{report.closedBy ? " by " + utils.getUserName(report.closedBy) : ""}.<br />
+                  <p>Closed with outcome <strong>{report.outcome}</strong>{report.closedByName ? " by " + report.closedByName : ""}.<br />
                      <span className="admin-hint">Note: {report.note}</span></p>
                )}
 
