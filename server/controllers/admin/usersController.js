@@ -1,5 +1,8 @@
+const mongoose = require("mongoose");
 const User = require("../../models/User");
 const Report = require("../../models/Report");
+const { getBalance } = require("../../utils/credits");
+const { recordRelease } = require("../../utils/riderBookings");
 const { createNotification } = require("../../utils/notify");
 const { writeAudit } = require("../../utils/audit");
 const tools = require("../../utils/adminTools");
@@ -77,24 +80,24 @@ async function listUsers(req, res) {
    });
 }
 
-// Everything a suspension would cancel (FR-A6 step 4)
-async function suspensionImpact(userId) {
+// Everything a suspension would cancel (FR-A6 step 4). Pass a session to read inside a transaction.
+async function suspensionImpact(userId, session) {
    const db = tools.db();
    const now = tools.localStamp(new Date());
    const live = { $in: ["open", "full"] };
 
-   const upcomingTrips = await db.collection("trips").find({ driverId: userId, status: live, departure: { $gt: now } }).toArray();
+   const upcomingTrips = await db.collection("trips").find({ driverId: userId, status: live, departure: { $gt: now } }, { session }).toArray();
    const tripBookings = await db.collection("bookings").find({
       tripId: { $in: upcomingTrips.map(t => t._id) },
       status: { $in: ["pending", "accepted"] }
-   }).toArray();
+   }, { session }).toArray();
 
-   const myBookings = await db.collection("bookings").find({ riderId: userId, status: { $in: ["pending", "accepted"] } }).toArray();
+   const myBookings = await db.collection("bookings").find({ riderId: userId, status: { $in: ["pending", "accepted"] } }, { session }).toArray();
    const bookedTrips = await db.collection("trips").find({
       _id: { $in: myBookings.map(b => b.tripId) },
       status: live,
       departure: { $gt: now }
-   }).toArray();
+   }, { session }).toArray();
    const upcomingBookings = myBookings.filter(b => bookedTrips.some(t => t._id === b.tripId));
 
    // The user, riders on their trips, and drivers of their bookings
@@ -119,7 +122,7 @@ async function getUser(req, res) {
       tools.completedCount(user._id),
       db.collection("bookings").countDocuments({ riderId: user._id, late: true }),
       Report.find({ subjectId: user._id }).sort({ date: -1 }),
-      tools.creditSummary(user._id),
+      getBalance(user._id),
       db.collection("credits").findOne({ userId: user._id, type: "starting" }),
       db.collection("trips").countDocuments({ driverId: user._id, status: "cancelled", cancelledBy: "admin" }),
       db.collection("bookings").countDocuments({ riderId: user._id, status: "cancelled", cancelledBy: "admin" })
@@ -223,36 +226,69 @@ async function suspendUser(req, res) {
    const until = durations[duration];
    const suspension = { reason: reason, until: until, adminId: req.user._id, date: new Date().toISOString() };
 
-   // Block sign-in first. Only works if still active, so two admins can't suspend twice.
-   const saved = await User.findOneAndUpdate(
-      { _id: user._id, status: "active" },
-      { $set: { status: "suspended", suspension: suspension } },
-      { returnDocument: "after" }
-   );
-   if (!saved) {
-      return res.status(409).json({ error: "This account is already suspended." });
-   }
+   // One transaction: suspend, cancel trips and bookings, release held credits, close the report.
+   // If any step fails, nothing changes.
+   const stamp = new Date();
+   const { saved, impact, closed } = await mongoose.connection.transaction(async session => {
+      const db = tools.db();
 
-   const db = tools.db();
-   const impact = await suspensionImpact(user._id);
-   const cancel = { $set: { status: "cancelled", cancelledBy: "admin" } };
+      // Only works if still active, so two admins can't suspend twice
+      const saved = await User.findOneAndUpdate(
+         { _id: user._id, status: "active" },
+         { $set: { status: "suspended", suspension: suspension } },
+         { returnDocument: "after", session }
+      );
+      if (!saved) {
+         throw tools.httpError(409, "This account is already suspended.");
+      }
 
-   // Cancel their upcoming trips. Cancelling the riders' bookings releases their held credits.
-   await db.collection("trips").updateMany({ _id: { $in: impact.upcomingTrips.map(t => t._id) } }, cancel);
-   await db.collection("bookings").updateMany({ _id: { $in: impact.tripBookings.map(b => b._id) } }, cancel);
+      const impact = await suspensionImpact(user._id, session);
+      const cancelBooking = { $set: { status: "cancelled", cancelledBy: "admin", cancelledAt: stamp } };
+
+      // Their upcoming trips, and every request on them (same steps as the driver's own cancel)
+      await db.collection("trips").updateMany(
+         { _id: { $in: impact.upcomingTrips.map(t => t._id) } },
+         { $set: { status: "cancelled", cancelledBy: "admin", cancelledAt: stamp.toISOString(), cancelReason: "Account suspended" },
+           $inc: { riderBookingRevision: 1 } },
+         { session }
+      );
+      await db.collection("bookings").updateMany({ _id: { $in: impact.tripBookings.map(b => b._id) } }, cancelBooking, { session });
+      for (const b of impact.tripBookings) {
+         const trip = impact.upcomingTrips.find(t => t._id === b.tripId);
+         await recordRelease(b, trip, "Trip cancelled by UniRide", session);
+      }
+
+      // Their upcoming bookings as a rider. Accepted seats go back to the driver.
+      await db.collection("bookings").updateMany({ _id: { $in: impact.upcomingBookings.map(b => b._id) } }, cancelBooking, { session });
+      for (const b of impact.upcomingBookings) {
+         const trip = impact.bookedTrips.find(t => t._id === b.tripId);
+         const seat = b.status === "accepted" ? { seatsLeft: 1 } : {};
+         await db.collection("trips").updateOne({ _id: trip._id }, { $inc: { ...seat, riderBookingRevision: 1 } }, { session });
+         if (b.status === "accepted") {
+            await db.collection("trips").updateOne({ _id: trip._id, status: "full" }, { $set: { status: "open" } }, { session });
+         }
+         await recordRelease(b, trip, "Booking cancelled by UniRide", session);
+      }
+
+      // The report closes now with outcome "Suspend" (FR-A5 step 5)
+      let closed = null;
+      if (report) {
+         closed = await Report.findOneAndUpdate(
+            { _id: report._id, status: { $ne: "closed" } },
+            { $set: { status: "closed", outcome: "Suspend", note: reason, closedBy: req.user._id } },
+            { returnDocument: "after", session }
+         );
+      }
+      return { saved, impact, closed };
+   });
+
+   // Notifications after the commit, so nobody is told about a change that was rolled back
    for (const b of impact.tripBookings) {
       await createNotification(b.riderId, "changed", "Trip cancelled",
          "Your trip with " + user.name + " was cancelled by UniRide. Your held credit is back in your balance.", "/rider/rides");
    }
-
-   // Cancel their upcoming bookings as a rider and give accepted seats back to the drivers
-   await db.collection("bookings").updateMany({ _id: { $in: impact.upcomingBookings.map(b => b._id) } }, cancel);
    for (const b of impact.upcomingBookings) {
       const trip = impact.bookedTrips.find(t => t._id === b.tripId);
-      if (b.status === "accepted") {
-         await db.collection("trips").updateOne({ _id: trip._id }, { $inc: { seatsLeft: 1 } });
-         await db.collection("trips").updateOne({ _id: trip._id, status: "full" }, { $set: { status: "open" } });
-      }
       await createNotification(trip.driverId, "changed", "Booking cancelled",
          user.name + "'s seat on your trip " + trip.departure.replace("T", " ") + " was cancelled by UniRide.", "/driver/trips/" + trip._id);
    }
@@ -267,19 +303,11 @@ async function suspendUser(req, res) {
       " cancelled; held credits released; " + plural(impact.notified.size, "person", "people") +
       " notified; audit entry " + entry._id + " written.";
 
-   // The report closes now with outcome "Suspend" (FR-A5 step 5)
-   if (report) {
-      const closed = await Report.findOneAndUpdate(
-         { _id: report._id, status: { $ne: "closed" } },
-         { $set: { status: "closed", outcome: "Suspend", note: reason, closedBy: req.user._id } },
-         { returnDocument: "after" }
-      );
-      if (closed) {
-         await createNotification(report.reporterId, "report", "Report reviewed",
-            "Your report " + report._id + " about " + user.name + " was reviewed by an administrator.", "/account/notifications");
-         await writeAudit(req.user._id, "Closed report: Suspend", "report", report._id, reason);
-         message = message + " " + report._id + " closed.";
-      }
+   if (closed) {
+      await createNotification(report.reporterId, "report", "Report reviewed",
+         "Your report " + report._id + " about " + user.name + " was reviewed by an administrator.", "/account/notifications");
+      await writeAudit(req.user._id, "Closed report: Suspend", "report", report._id, reason);
+      message = message + " " + report._id + " closed.";
    }
 
    res.json({ user: saved, message: message, auditId: entry._id });

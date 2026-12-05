@@ -11,7 +11,6 @@ const ADJUST_THRESHOLD = 5;
 
 const HOUR = 60 * 60 * 1000;
 const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
-const BALANCE_TYPES = ["starting", "earned", "spent", "admin"];
 
 function db() {
    return mongoose.connection;
@@ -41,6 +40,11 @@ function dayFromToday(n) {
    const date = new Date();
    date.setDate(date.getDate() + n);
    return localStamp(date).substring(0, 10);
+}
+
+// Error that errorHandler turns into { error } with this status (used inside transactions)
+function httpError(status, message) {
+   return Object.assign(new Error(message), { status: status });
 }
 
 // The state the pages show. Same rules as getTripState in src/driver/driverUtils.js
@@ -103,18 +107,6 @@ async function ratingsById(ids) {
    return result;
 }
 
-// Balance, held and available credits (team rule from TEAM_PLAN_BACKEND.md section 5).
-// TODO: switch to getBalance() in utils/credits.js once the rider branch is merged.
-async function creditSummary(userId) {
-   const rows = await db().collection("credits").aggregate([
-      { $match: { userId: userId, type: { $in: BALANCE_TYPES } } },
-      { $group: { _id: null, total: { $sum: "$amount" } } }
-   ]).toArray();
-   const balance = rows.length > 0 ? rows[0].total : 0;
-   const held = await db().collection("bookings").countDocuments({ riderId: userId, status: { $in: ["pending", "accepted"] } });
-   return { balance: balance, held: held, available: balance - held };
-}
-
 // Completed trips as a driver plus completed rides as a rider
 async function completedCount(userId) {
    const driven = await db().collection("trips").countDocuments({ driverId: userId, status: "completed" });
@@ -172,6 +164,6 @@ function sendFieldErrors(res, fields) {
 module.exports = {
    TERM_START, TERM_END, TERM_TEXT, ADJUST_THRESHOLD, DAY_FORMAT,
    db, text, escapeRegex, localStamp, dayFromToday, tripState, stateFilter,
-   namesById, ratingsById, creditSummary, completedCount,
-   roleText, userStatus, capabilityText, checkReason, sendFieldErrors
+   namesById, ratingsById, completedCount,
+   roleText, userStatus, capabilityText, checkReason, sendFieldErrors, httpError
 };

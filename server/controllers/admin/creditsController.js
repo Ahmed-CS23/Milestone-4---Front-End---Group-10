@@ -1,6 +1,7 @@
+const mongoose = require("mongoose");
 const User = require("../../models/User");
 const CreditApproval = require("../../models/CreditApproval");
-const { newId } = require("../../utils/ids");
+const { addCredit, getBalance } = require("../../utils/credits");
 const today = require("../../utils/today");
 const { createNotification } = require("../../utils/notify");
 const { writeAudit } = require("../../utils/audit");
@@ -11,22 +12,28 @@ function signed(amount) {
 }
 
 // Writes the "Admin correction" entry the user sees in their credit history (FR-A7 step 5).
-// TODO: switch to addCredit() in utils/credits.js once the rider branch is merged.
-async function applyAdjustment(userId, amount, reason, requestedBy, approvedBy) {
-   const entry = {
-      _id: newId(),
-      userId: userId,
-      type: "admin",
-      amount: amount,
-      label: reason,
-      adminId: requestedBy,
-      approvedBy: approvedBy || "",
-      date: today()
-   };
-   await tools.db().collection("credits").insertOne(entry);
-   await createNotification(userId, "info", "Credit balance corrected",
+// Runs inside a transaction. It bumps riderBookingRevision on the user row, the same lock the
+// rider booking code takes, so a seat request and an adjustment can't spend the same credit at once.
+async function applyAdjustment(userId, amount, reason, requestedBy, approvedBy, session) {
+   await tools.db().collection("users").updateOne({ _id: userId }, { $inc: { riderBookingRevision: 1 } }, { session });
+
+   const summary = await getBalance(userId, session);
+   if (summary.available + amount < 0) {
+      throw tools.httpError(409, "This adjustment would take available credits below 0 (available: " + summary.available + "). Reject it or use a smaller amount.");
+   }
+
+   const credit = await addCredit(userId, "admin", amount, reason, { adminId: requestedBy, justification: reason, session });
+   if (approvedBy) {
+      // approvedBy is not a Credit schema field, so it is set directly. GET /admin/users/:id/credits reads it.
+      await tools.db().collection("credits").updateOne({ _id: credit._id }, { $set: { approvedBy: approvedBy } }, { session });
+   }
+   return credit;
+}
+
+// Tell the user after the transaction has committed
+function notifyAdjusted(userId, amount, reason) {
+   return createNotification(userId, "info", "Credit balance corrected",
       signed(amount) + " credit(s) by an administrator: " + reason, "/rider/credits");
-   return entry;
 }
 
 // GET /api/admin/users/:id/credits : balance and full history, newest first
@@ -37,7 +44,7 @@ async function getUserCredits(req, res) {
    }
 
    const [summary, entries] = await Promise.all([
-      tools.creditSummary(user._id),
+      getBalance(user._id),
       tools.db().collection("credits").find({ userId: user._id }).sort({ date: -1 }).toArray()
    ]);
    const names = await tools.namesById(entries.flatMap(c => [c.adminId, c.approvedBy]));
@@ -105,7 +112,7 @@ async function requestAdjustment(req, res) {
       return res.status(403).json({ error: "Administrator accounts don't have a credit balance." });
    }
 
-   const summary = await tools.creditSummary(user._id);
+   const summary = await getBalance(user._id);
    if (summary.available + amount < 0) {
       return tools.sendFieldErrors(res, { amount: "This would take available credits below 0 (available: " + summary.available + ")." });
    }
@@ -129,11 +136,14 @@ async function requestAdjustment(req, res) {
    }
 
    // WF-58d: within the threshold it is applied now
-   const credit = await applyAdjustment(user._id, amount, reason, req.user._id, "");
+   const credit = await mongoose.connection.transaction(session =>
+      applyAdjustment(user._id, amount, reason, req.user._id, "", session)
+   );
+   await notifyAdjusted(user._id, amount, reason);
    const entry = await writeAudit(req.user._id, "Adjusted credits " + signed(amount), "credit", user._id, reason);
    res.status(201).json({
       applied: true,
-      credit: { ...credit, id: credit._id },
+      credit: credit.toJSON(),
       message: signed(amount) + (Math.abs(amount) === 1 ? " credit" : " credits") + " applied to " + user.name +
          "; credit-history entry “Admin correction” created with your name and justification.",
       auditId: entry._id
@@ -166,22 +176,20 @@ async function approveAdjustment(req, res) {
       return;
    }
 
-   // The balance may have changed since the request
-   const summary = await tools.creditSummary(approval.userId);
-   if (summary.available + approval.amount < 0) {
-      return res.status(409).json({ error: "This adjustment would now take available credits below 0 (available: " + summary.available + "). Reject it or ask the requester to resubmit." });
-   }
-
-   const saved = await CreditApproval.findOneAndUpdate(
-      { _id: approval._id, status: "pending" },
-      { $set: { status: "approved", approvedBy: req.user._id } },
-      { returnDocument: "after" }
-   );
-   if (!saved) {
-      return res.status(409).json({ error: "This adjustment was already decided by another administrator." });
-   }
-
-   await applyAdjustment(approval.userId, approval.amount, approval.reason, approval.requestedBy, req.user._id);
+   // Approve and apply together: if the balance check fails, the approval stays pending.
+   const saved = await mongoose.connection.transaction(async session => {
+      const decided = await CreditApproval.findOneAndUpdate(
+         { _id: approval._id, status: "pending" },
+         { $set: { status: "approved", approvedBy: req.user._id } },
+         { returnDocument: "after", session }
+      );
+      if (!decided) {
+         throw tools.httpError(409, "This adjustment was already decided by another administrator.");
+      }
+      await applyAdjustment(approval.userId, approval.amount, approval.reason, approval.requestedBy, req.user._id, session);
+      return decided;
+   });
+   await notifyAdjusted(approval.userId, approval.amount, approval.reason);
    const names = await tools.namesById([approval.userId, approval.requestedBy]);
    await createNotification(approval.requestedBy, "accepted", "Adjustment approved",
       "Your " + signed(approval.amount) + " adjustment for " + names[approval.userId] + " was approved.", "/admin/ratings");

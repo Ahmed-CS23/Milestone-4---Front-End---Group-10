@@ -1,8 +1,10 @@
+const mongoose = require("mongoose");
 const User = require("../../models/User");
 const Report = require("../../models/Report");
 const AuditLog = require("../../models/AuditLog");
 const { createNotification } = require("../../utils/notify");
 const { writeAudit } = require("../../utils/audit");
+const { recordRelease } = require("../../utils/riderBookings");
 const tools = require("../../utils/adminTools");
 
 const PAGE_SIZE = 10;
@@ -181,25 +183,37 @@ async function removeTrip(req, res) {
       return res.status(409).json({ error: "This trip is " + state + ". There is nothing to remove." });
    }
 
-   // Only changes the trip if it is still live, so two admins can't remove it twice
+   // One transaction, same steps as the driver's own cancel: remove the trip, cancel every request,
+   // and write a "released" entry in each rider's credit history.
    const removal = { adminId: req.user._id, reason: reason, note: note, auditId: "" };
-   const result = await db.collection("trips").updateOne(
-      { _id: trip._id, status: { $in: ["open", "full"] } },
-      { $set: { status: "removed", seatsLeft: trip.seats, removal: removal } }
-   );
-   if (result.modifiedCount === 0) {
-      return res.status(409).json({ error: "This trip was already changed by someone else. Reload the page." });
-   }
+   const stamp = new Date();
+   const affected = await mongoose.connection.transaction(async session => {
+      // Only changes the trip if it is still live, so two admins can't remove it twice
+      const result = await db.collection("trips").updateOne(
+         { _id: trip._id, status: { $in: ["open", "full"] } },
+         { $set: { status: "removed", seatsLeft: trip.seats, removal: removal, cancelledAt: stamp.toISOString(), cancelReason: reason },
+           $inc: { riderBookingRevision: 1 } },
+         { session }
+      );
+      if (result.modifiedCount === 0) {
+         throw tools.httpError(409, "This trip was already changed by someone else. Reload the page.");
+      }
 
+      const bookings = await db.collection("bookings").find({ tripId: trip._id, status: { $in: ["pending", "accepted"] } }, { session }).toArray();
+      await db.collection("bookings").updateMany(
+         { _id: { $in: bookings.map(b => b._id) } },
+         { $set: { status: "cancelled", cancelledBy: "admin", cancelledAt: stamp } },
+         { session }
+      );
+      for (const b of bookings) {
+         await recordRelease(b, trip, "Trip removed by UniRide", session);
+      }
+      return bookings;
+   });
+
+   // Notifications after the commit
    const message = "Removed by an administrator. Reason: " + reason + (note ? " — " + note : "");
    const when = trip.departure.replace("T", " ");
-
-   // Cancelling the bookings releases the held credits (team rule: held = pending or accepted bookings)
-   const affected = await db.collection("bookings").find({ tripId: trip._id, status: { $in: ["pending", "accepted"] } }).toArray();
-   await db.collection("bookings").updateMany(
-      { _id: { $in: affected.map(b => b._id) } },
-      { $set: { status: "cancelled", cancelledBy: "admin" } }
-   );
    for (const b of affected) {
       await createNotification(b.riderId, "changed", "Trip removed",
          "The trip on " + when + " was removed. " + message + ". Your held credit is back in your balance.", "/rider");
