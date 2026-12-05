@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import data from "../shared/data";
+import api from "../auth/api";
+import { RiderLoadState, useRiderData } from "./riderApi";
 import NavBar from "../shared/NavBar";
-import { CancelRideDialog, formatDeparture, heldBookings, reportLink, rideCredits, tripEnded } from "./MyRides";
+import { CancelRideDialog, reportLink, tripEnded } from "./MyRides";
 import "./TripDetails.css";
 
 const noteLimit = 200;
@@ -28,36 +29,26 @@ function TripDetails() {
    const [note, setNote] = useState("");
    const [error, setError] = useState(null);
    const [confirmation, setConfirmation] = useState("");
-   const user = data.users.find((entry) => entry.id === data.session.userId);
-   const trip = data.trips.find((entry) => entry.id === tripId);
-   let accessMessage = "";
-   if (!user) accessMessage = "Sign in to view this trip.";
-   else if (user.status === "suspended") accessMessage = "Your account is suspended.";
-   else if (!user.verified) accessMessage = "Verify your email before viewing this trip.";
+   const [busy, setBusy] = useState(false);
+   const { response, reload } = useRiderData("/trips/" + encodeURIComponent(tripId));
 
-   if (accessMessage || !trip) {
-      return <>
-         <NavBar />
-         <main className="rider-trip-page">
-            <h1>Trip details</h1>
-            <p>{accessMessage || "Trip not found."}</p>
-            {!user ? <Link to="/account/sign-in">Sign in</Link> : <Link to="/rider">Find a ride</Link>}
-         </main>
-      </>;
-   }
+   if (!response || !response.ok) return <>
+      <NavBar />
+      <main className="rider-trip-page">
+         <h1>Trip details</h1>
+         <RiderLoadState response={response} />
+         <Link to="/rider">Find a ride</Link>
+      </main>
+   </>;
 
+   const { trip, driver, booking: active, credits, completedTrips, ownTrip, canOfferSeat } = response.data;
    const now = Date.now();
    const departure = new Date(trip.departure);
    const time = departure.toLocaleTimeString("en-US", timeFormat);
    const day = departure.toLocaleDateString("en-GB", shortDate).replace(",", "");
    const requestOpen = dialog === "request";
    const departed = departure.getTime() <= now;
-   const driver = data.users.find((entry) => entry.id === trip.driverId);
    const driverName = driver ? driver.name : "the driver";
-   const ownTrip = user.id === trip.driverId;
-   const bookings = heldBookings(user.id, now);
-   const active = bookings.find((booking) => booking.tripId === trip.id);
-   const credits = rideCredits(user.id, bookings);
    const blocked = tripBlock(trip, now);
    const seatCount = trip.seatsLeft + (trip.seatsLeft === 1 ? " seat left" : " seats left");
    const full = trip.status === "full" || trip.seatsLeft <= 0;
@@ -86,60 +77,27 @@ function TripDetails() {
       </>;
    }
 
-   const ratings = data.ratings.filter((rating) => rating.toId === trip.driverId && !rating.deleted);
-   let stars = 0;
-   for (const rating of ratings) stars += rating.stars;
-   const completedTrips = data.trips.filter((entry) =>
-      entry.driverId === trip.driverId && entry.status === "completed"
-   ).length;
-
-
-   function sendRequest(event) {
+   async function sendRequest(event) {
       event.preventDefault();
-      const timestamp = Date.now();
-      const currentBookings = heldBookings(user.id, timestamp);
-      const currentTrip = data.trips.find((entry) => entry.id === trip.id);
-      const available = rideCredits(user.id, currentBookings).available;
-      const conflict = currentBookings.find((booking) => {
-         if (booking.status !== "accepted" || booking.tripId === trip.id) return false;
-         const other = data.trips.find((entry) => entry.id === booking.tripId);
-         return other && Math.abs(new Date(other.departure) - departure) < 60 * 60000;
-      });
-
-      if (data.session.userId !== user.id || !user.verified || user.status === "suspended" || ownTrip) {
-         setError({ text: "Your account cannot send this request." });
-      } else if (currentBookings.some((booking) => booking.tripId === trip.id)) {
-         setError({ type: "duplicate", text: "You already have a pending request on this trip. No new credit was held." });
-      } else if (!currentTrip || !["open", "full"].includes(currentTrip.status) || new Date(currentTrip.departure).getTime() <= timestamp) {
-         setError({ text: noLongerOpen });
-      } else if (currentTrip.status === "full" || currentTrip.seatsLeft <= 0) {
-         setError({ type: "full", text: "This trip just became full, so your request wasn’t sent and no credit was held." });
-      } else if (available < 1) {
-         setError({ type: "credits", text: "You need 1 available credit to request a seat. No credit was held." });
-      } else if (conflict) {
-         const other = data.trips.find((entry) => entry.id === conflict.tripId);
-         setError({ type: "conflict", text: "You already have an accepted seat on a trip departing within 60 minutes of this one (" +
-            formatDeparture(other.departure) + "). Cancel that seat first or choose another time." });
-      } else if (!noteError) {
-         saveRequest(timestamp);
+      if (busy || noteError) return;
+      setBusy(true);
+      const result = await api.request("POST", "/bookings", { tripId: trip.id, note });
+      setBusy(false);
+      if (!result.ok) {
+         const text = result.data.error;
+         let type = "";
+         if (text.includes("already have a pending request")) type = "duplicate";
+         if (text.includes("within 60 minutes")) type = "conflict";
+         if (text.includes("became full")) type = "full";
+         setError({ text, type });
+         return;
       }
-   }
-
-   function saveRequest(timestamp) {
-      const id = timestamp + "-" + user.id + "-" + trip.id;
-      const date = new Date(timestamp).toISOString();
-      // The driver changes seat inventory only when accepting the request.
-      data.bookings.push({ id: "b" + id, tripId: trip.id, riderId: user.id,
-         status: "pending", note: note.trim(), late: false });
-      data.credits.push({ id: "c" + id, userId: user.id, type: "held", amount: -1,
-         label: "Request · " + trip.origin + " → " + trip.destination, date });
-      data.notifications.push({ id: "n" + id, userId: trip.driverId, read: false, date,
-         text: user.name + " requested a seat on your trip.", link: "/driver/trips/" + trip.id });
       const recipient = driverName.endsWith(".") ? driverName : driverName + ".";
       setConfirmation("Request sent to " + recipient + " 1 credit is now held.");
       setDialog("");
       setNote("");
       setError(null);
+      reload();
    }
 
    return <>
@@ -162,7 +120,7 @@ function TripDetails() {
                <h2>{driver.name}</h2>
                <Link to={"/account/profile/" + driver.id}>Profile</Link>
             </div>
-            <p>{ratings.length ? "★ " + (stars / ratings.length).toFixed(1) : "No ratings yet"} · {completedTrips} completed trips</p>
+            <p>{driver.rating === null ? "No ratings yet" : "★ " + driver.rating.toFixed(1)} · {completedTrips} completed trips</p>
             {driver.vehicle && <p>{driver.vehicle.make} {driver.vehicle.model} · {driver.vehicle.colour}</p>}
          </section>}
          {blocked && blocked !== "This trip is full." && <p className="rider-trip-message">{blocked}</p>}
@@ -198,7 +156,7 @@ function TripDetails() {
             {credits.available < 1 ? <section className="rider-trip-panel rider-trip-warning">
                <h2>Not enough credits</h2>
                <p>You have {credits.available} credits available ({credits.held} {credits.held === 1 ? "is" : "are"} held by your other bookings). Offer a seat as a driver to earn credits, or cancel a pending request.</p>
-               <Link to={user.vehicleStatus === "approved" ? "/driver/post" : "/account"}>Offer a seat</Link>
+               <Link to={canOfferSeat ? "/driver/post" : "/account"}>Offer a seat</Link>
             </section> : <p>Requesting holds 1 of your {credits.available} available credits until the driver responds.</p>}
             <button className="rider-trip-primary" type="button" disabled={credits.available < 1} onClick={() => {
                setError(null);
@@ -207,13 +165,14 @@ function TripDetails() {
          </>}
          {!ownTrip && <Link to={reportLink(trip)}>Report this trip</Link>}
       </main>
-      {dialog && !requestOpen && <CancelRideDialog booking={dialog} trip={trip} user={user}
+      {dialog && !requestOpen && <CancelRideDialog booking={dialog} trip={trip} driver={driver}
          onClose={() => setDialog("")} onFinish={(result) => {
             setDialog("");
             setConfirmation(result);
+            reload();
          }} />}
       {requestOpen && <div className="rider-trip-overlay" onKeyDown={(event) => {
-         if (event.key === "Escape") setDialog("");
+         if (event.key === "Escape" && !busy) setDialog("");
       }}>
          <form className="rider-trip-panel rider-trip-dialog" role="dialog" aria-modal="true"
             aria-labelledby="rider-trip-request-title" onSubmit={sendRequest}>
@@ -239,8 +198,8 @@ function TripDetails() {
                   <Link to={resultsLink}>Back to results</Link>
                   <Link to={alertLink}>Save an alert for this route</Link>
                </>}
-               {!error && <button className="rider-trip-primary" type="submit" disabled={Boolean(noteError)}>Send request</button>}
-               <button type="button" onClick={() => setDialog("")}>Cancel</button>
+               {!error && <button className="rider-trip-primary" type="submit" disabled={busy || Boolean(noteError)}>Send request</button>}
+               <button type="button" disabled={busy} onClick={() => setDialog("")}>Cancel</button>
             </div>
          </form>
       </div>}

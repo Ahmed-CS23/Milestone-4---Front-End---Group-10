@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import data from "../shared/data";
+import { Link, useSearchParams } from "react-router-dom";
+import api from "../auth/api";
+import { RiderLoadState, useRiderData } from "./riderApi";
 import NavBar from "../shared/NavBar";
 import "./FindRide.css";
 
@@ -35,10 +36,6 @@ function searchSummary(search) {
 const tripCount = (count) => count + (count === 1 ? " trip" : " trips");
 const activeFilters = (filters) => filterFields.filter((field) => filters[field.name]);
 const withinDistance = (trip, limit) => typeof trip.pickupKm === "number" && trip.pickupKm >= 0 && trip.pickupKm <= limit;
-function averageRating(driverId) {
-   const ratings = data.ratings.filter((rating) => rating.toId === driverId && !rating.deleted);
-   return ratings.length ? ratings.reduce((total, rating) => total + rating.stars, 0) / ratings.length : null;
-}
 function fitsSchedule(trip, schedule) {
    const day = weekdays[new Date(trip.departure).getDay()];
    const classes = schedule.filter((entry) => entry.day === day);
@@ -64,37 +61,15 @@ function matchingFilters(results, filters) {
       active.every(({ name }) => passesFilter(result, name, filters[name]))
    );
 }
-function findTrips(search, user, schedule) {
-   if (!search) return [];
-   const now = new Date();
+function searchPayload(search) {
+   return {
+      origin: search.from, destination: search.to, date: search.date,
+      after: search.after, before: search.before, nearby: Boolean(search.nearby)
+   };
+}
 
-   return data.trips.filter((trip) => {
-      const parts = trip.departure.split("T");
-      const originMatches = search.nearby ? withinDistance(trip, 5) : trip.origin === search.from;
-      return trip.status === "open" && trip.seatsLeft > 0 &&
-         trip.driverId !== user.id && new Date(trip.departure) > now &&
-         originMatches && trip.destination === search.to &&
-         parts[0] === search.date && parts[1] >= search.after && parts[1] <= search.before;
-   }).sort((a, b) => new Date(a.departure) - new Date(b.departure)).map((trip) => ({
-      trip,
-      driver: data.users.find((entry) => entry.id === trip.driverId),
-      rating: averageRating(trip.driverId),
-      fits: fitsSchedule(trip, schedule)
-   }));
-}
-function locations(field) {
-   const openLocations = data.trips.filter((trip) => trip.status === "open").map((trip) => trip[field]);
-   const locations = areas.concat(openLocations);
-   return locations.filter((location, index) => locations.indexOf(location) === index);
-}
-function rideCredits(userId) {
-   const balanceTypes = ["starting", "earned", "spent", "admin"];
-   const entries = data.credits.filter((entry) => entry.userId === userId && balanceTypes.includes(entry.type));
-   const balance = entries.reduce((total, entry) => total + entry.amount, 0);
-   const held = data.bookings.filter((booking) =>
-      booking.riderId === userId && ["pending", "accepted"].includes(booking.status)
-   ).length;
-   return { available: balance - held, held };
+function locations(values, selected) {
+   return [...new Set([...areas, ...values, ...(selected ? [selected] : [])])];
 }
 function findStrongestFilter(base, filters) {
    let strongestFilter = null;
@@ -127,28 +102,38 @@ function button(label, onClick, style = "secondary", props = {}) {
    return <button className={"rider-" + style} type="button" onClick={onClick} {...props}>{label}</button>;
 }
 function FindRide() {
-   const [inputs, setInputs] = useState({ from: "", to: "", date: "", after: "", before: "" });
+   const [params] = useSearchParams();
+   const [inputs, setInputs] = useState(() => ({
+      from: params.get("from") || "", to: params.get("to") || "", date: params.get("date") || "",
+      after: params.get("after") || "", before: params.get("before") || "", nearby: params.get("nearby") === "true"
+   }));
    const [errors, setErrors] = useState({});
-   const [search, setSearch] = useState(null);
+   const [search, setSearch] = useState(() => Object.values(validateSearch(inputs)).some(Boolean) ? null : inputs);
    const [filters, setFilters] = useState(emptyFilters);
-   const [sheet, setSheet] = useState(null);
-   const [alerts, setAlerts] = useState(() => data.alerts || []);
-   const user = data.users.find((entry) => entry.id === data.session.userId);
-   if (!user || !user.verified || user.status === "suspended") {
-      const accountMessage = user?.status === "suspended" ? "Your account is suspended." : "Verify your email before searching for rides.";
-      return <main className="rider-page">
-         <h1>Find a ride</h1>
-         <p>{user ? accountMessage : "Sign in to find a ride."}</p>
-         {!user && <Link to="/account/sign-in">Sign in</Link>}
-      </main>;
-   }
+   const [sheet, setSheet] = useState(() => search && params.get("alert") === "1" ? {} : null);
+   const [message, setMessage] = useState("");
+   const [busy, setBusy] = useState(false);
+   const { response: account } = useRiderData("/auth/me");
+   const user = account && account.ok && account.data.user;
+   const { response: locationResponse } = useRiderData(user ? "/trips" : null);
+   const { response: creditResponse } = useRiderData(user ? "/credits" : null);
+   const { response: alertResponse, reload: reloadAlerts } = useRiderData(user ? "/alerts" : null);
+   const searchPath = search && user ? "/trips?" + new URLSearchParams(searchPayload(search)).toString() : null;
+   const { response: searchResponse } = useRiderData(searchPath);
 
-   // Only the filter sheet stores unapplied choices.
+   if (!user) return <main className="rider-page">
+      <h1>Find a ride</h1>
+      <RiderLoadState response={account} />
+   </main>;
+
    const draft = sheet && sheet.filters;
    const schedule = user.schedule || [];
-   const credits = rideCredits(user.id);
-   const myAlerts = alerts.filter((alert) => alert.userId === user.id);
-   const base = findTrips(search, user, schedule);
+   const choices = locationResponse && locationResponse.ok ? locationResponse.data : { origins: [], destinations: [] };
+   const credits = creditResponse && creditResponse.ok ? creditResponse.data : null;
+   const myAlerts = alertResponse && alertResponse.ok ? alertResponse.data : [];
+   const base = searchResponse && searchResponse.ok ? searchResponse.data.map(trip => ({
+      trip, driver: trip.driver, rating: trip.driver ? trip.driver.rating : null, fits: fitsSchedule(trip, schedule)
+   })) : [];
    const active = activeFilters(filters);
    const results = matchingFilters(base, filters);
    const strongestFilter = base.length && !results.length ? findStrongestFilter(base, filters) : null;
@@ -160,7 +145,8 @@ function FindRide() {
       const nextErrors = validateSearch(inputs);
       setErrors(nextErrors);
       if (!nextErrors.from && !nextErrors.to && !nextErrors.date && !nextErrors.after && !nextErrors.before) {
-         setSearch(inputs);
+         setMessage("");
+         setSearch({ ...inputs, nearby: false });
          setFilters(emptyFilters);
       }
    }
@@ -175,17 +161,27 @@ function FindRide() {
       if (needsSchedule) setSheet({ ...sheet, scheduleWarning: true });
       else setSheet({ ...sheet, filters: { ...draft, [name]: value } });
    }
-   function saveAlert() {
-      // Add the shared list on first use so this page works with older sample data.
-      if (!data.alerts) data.alerts = [];
-      data.alerts.push({ id: "a" + Date.now(), userId: user.id, search: { ...search }, filters: { ...filters } });
-      setAlerts(data.alerts.slice());
+   async function saveAlert() {
+      if (busy) return;
+      setBusy(true);
+      const result = await api.request("POST", "/alerts", { search: searchPayload(search), filters });
+      setBusy(false);
+      if (!result.ok) {
+         setMessage(result.data.error);
+         return;
+      }
+      reloadAlerts();
+      setMessage("");
       setSheet(null);
       setSearch(null);
    }
-   function deleteAlert(id) {
-      data.alerts = alerts.filter((alert) => alert.userId !== user.id || alert.id !== id);
-      setAlerts(data.alerts);
+   async function deleteAlert(id) {
+      if (busy) return;
+      setBusy(true);
+      const result = await api.request("DELETE", "/alerts/" + encodeURIComponent(id));
+      setBusy(false);
+      setMessage(result.ok ? "" : result.data.error);
+      if (result.ok) reloadAlerts();
    }
    function field(name, label, options, settings = {}) {
       const { type, hint, suffix, placeholder } = settings;
@@ -216,15 +212,15 @@ function FindRide() {
    }
    const searchForm = !search && <>
          <h1>Find a ride</h1>
-         <section className="rider-card rider-row" aria-label="Ride credits">
+         {!credits ? <RiderLoadState response={creditResponse} /> : <section className="rider-card rider-row" aria-label="Ride credits">
             <div>Available credits <strong>{credits.available}</strong></div>
             <div>Held credits <strong>{credits.held}</strong></div>
             <Link to="/rider/credits">History</Link>
-         </section>
+         </section>}
          <form className="rider-search" onSubmit={handleSearch} noValidate>
             <div className="rider-row">
-               {field("from", "From", locations("origin"), { placeholder: "Select an origin" })}
-               {field("to", "To", locations("destination"), { placeholder: "Select a destination", hint: "Campus gate or off-campus area" })}
+               {field("from", "From", locations(choices.origins, inputs.from), { placeholder: "Select an origin" })}
+               {field("to", "To", locations(choices.destinations, inputs.to), { placeholder: "Select a destination", hint: "Campus gate or off-campus area" })}
             </div>
             {field("date", "Date", null, { type: "date" })}
             <div className="rider-row">
@@ -235,12 +231,13 @@ function FindRide() {
          </form>
          <section className="rider-stack">
             <h2>Saved alerts</h2>
-            {myAlerts.length === 0 && <p>No saved alerts.</p>}
+            <RiderLoadState response={alertResponse} />
+            {alertResponse?.ok && myAlerts.length === 0 && <p>No saved alerts.</p>}
             {myAlerts.map((alert) => (
                <div className="rider-card rider-row" key={alert.id}>
-                  <div>{renderAlertSummary(alert.search, alert.filters)}</div>
+                  <div>{renderAlertSummary({ ...alert.search, from: alert.search.origin, to: alert.search.destination }, alert.filters)}</div>
                   {button("Delete", () => deleteAlert(alert.id), "link-button", {
-                     "aria-label": "Delete alert from " + alert.search.from + " to " + alert.search.to
+                     "aria-label": "Delete alert from " + alert.search.origin + " to " + alert.search.destination, disabled: busy
                   })}
                </div>
             ))}
@@ -249,7 +246,7 @@ function FindRide() {
    const editSearch = () => setSearch(null);
    const widerAfter = search && clockTime(Math.max(0, timeMinutes(search.after) - 30));
    const widerBefore = search && clockTime(Math.min(1439, timeMinutes(search.before) + 30));
-   const searchResults = search && <>
+   const searchResults = search && (searchResponse?.ok ? <>
          <h1>{button("←", editSearch, "back", { "aria-label": "Back to search" })} Results</h1>
          <section className="rider-card rider-row" aria-label="Search summary">
             <div>{renderAlertSummary(search, emptyFilters)}</div>
@@ -289,7 +286,7 @@ function FindRide() {
             </section>
          )}
          {results.map((result) => (
-            <Link className="rider-card rider-trip" to={"/rider/trip/" + result.trip.id} key={result.trip.id}>
+            <Link className="rider-card rider-trip" to={"/rider/trip/" + result.trip.id} state={{ search }} key={result.trip.id}>
                <div className="rider-row">
                   <strong>{displayTime(result.trip.departure.split("T")[1])}</strong>
                   <span>{result.trip.seatsLeft} {result.trip.seatsLeft === 1 ? "seat" : "seats"} left</span>
@@ -302,12 +299,13 @@ function FindRide() {
          ))}
          {button((results.length ? "No good time? " : "") + "Save this search as an alert",
             () => setSheet({}), "link-button")}
-   </>;
+   </> : <RiderLoadState response={searchResponse} />);
 
    return (
       <>
          <NavBar />
          <main className="rider-page">
+            {message && !sheet && <p className="rider-error" role="alert">{message}</p>}
             {searchForm}
             {searchResults}
             {sheet && (
@@ -329,12 +327,13 @@ function FindRide() {
                      {draft && sheet.scheduleWarning && (
                         <p className="rider-error" role="status">Add your class schedule first. <Link to="/driver/schedule">Add my schedule</Link></p>
                      )}
+                     {message && <p className="rider-error" role="alert">{message}</p>}
                      {!draft && <div className="rider-card">{renderAlertSummary(search, filters)}</div>}
                      <div className="rider-row">
                         {draft ? button("Show " + tripCount(matchingFilters(base, draft).length), () => {
                            setFilters(draft);
                            setSheet(null);
-                        }, "primary") : button("Save alert", saveAlert, "primary")}
+                        }, "primary") : button("Save alert", saveAlert, "primary", { disabled: busy })}
                         {button("Cancel", () => setSheet(null))}
                      </div>
                   </div>

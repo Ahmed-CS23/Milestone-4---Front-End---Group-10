@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import data from "../shared/data";
+import api from "../auth/api";
+import { RiderLoadState, useRiderData } from "./riderApi";
 import NavBar from "../shared/NavBar";
 import { formatDeparture, formatRatingDate, ratingDeadline, reportLink } from "./MyRides";
 import "./RateDriver.css";
@@ -14,40 +15,25 @@ function RateDriver() {
    const [review, setReview] = useState("");
    const [attempted, setAttempted] = useState(false);
    const [submitted, setSubmitted] = useState(false);
-   const [checkedAt, setCheckedAt] = useState(0);
-   const user = data.users.find((entry) => entry.id === data.session.userId);
-   const booking = data.bookings.find((entry) => entry.id === bookingId);
-   const trip = booking && data.trips.find((entry) => entry.id === booking.tripId);
-   const driver = trip && data.users.find((entry) => entry.id === trip.driverId);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState("");
+   const { response, reload } = useRiderData("/bookings/mine");
+   const ride = response && response.ok && response.data.bookings.find(entry => entry.booking.id === bookingId);
 
-   let accessMessage = "";
-   if (!user) accessMessage = "Sign in to rate your trip.";
-   else if (user.status === "suspended") accessMessage = "Your account is suspended.";
-   else if (!user.verified) accessMessage = "Verify your email before rating your trip.";
-   else if (!booking || booking.riderId !== user.id || booking.status !== "completed" ||
-      !trip || trip.status !== "completed" || !driver || driver.id === user.id) {
-      accessMessage = "Only completed rides you travelled on can be rated.";
-   }
-
-   if (accessMessage) return <>
+   if (!ride || ride.booking.status !== "completed" || !ride.trip || ride.trip.status !== "completed" || !ride.driver) return <>
       <NavBar />
       <main className="rider-rate-page">
          <h1>Rate your trip</h1>
-         <p>{accessMessage}</p>
-         {user ? <Link to={pastRides}>Back to My Rides</Link> : <Link to="/account/sign-in">Sign in</Link>}
+         {!response || !response.ok ? <RiderLoadState response={response} /> :
+            <p>Only completed rides you travelled on can be rated.</p>}
+         <Link to={pastRides}>Back to My Rides</Link>
       </main>
    </>;
 
-   function findRating() {
-      return data.ratings.find((rating) =>
-         rating.tripId === trip.id && rating.fromId === user.id && rating.toId === driver.id
-      );
-   }
-
+   const { booking, trip, driver, rating: previousRating } = ride;
    const closes = ratingDeadline(trip);
-   const isClosed = isNaN(closes) || Math.max(Date.now(), checkedAt) >= closes;
+   const isClosed = isNaN(closes) || Date.now() >= closes;
    const closeDate = isNaN(closes) ? "" : formatRatingDate(closes);
-   const previousRating = findRating();
    const locked = isClosed || Boolean(previousRating);
    const shownStars = previousRating && !previousRating.deleted ? previousRating.stars : stars;
    const starsError = !locked && attempted && !stars ? "Select a rating from 1 to 5 stars." : "";
@@ -56,23 +42,20 @@ function RateDriver() {
       ? "Review must be 300 characters or fewer (" + review.length + "/" + reviewLimit + ")." : "";
    const errorCount = Number(Boolean(starsError)) + Number(Boolean(reviewError));
 
-   function submitRating(event) {
+   async function submitRating(event) {
       event.preventDefault();
       setAttempted(true);
-      const now = Date.now();
-      setCheckedAt(now);
-      const deadline = ratingDeadline(trip);
-      if (data.session.userId !== user.id || !user.verified || user.status === "suspended" ||
-         booking.status !== "completed" || trip.status !== "completed" ||
-         isNaN(deadline) || now >= deadline || findRating() ||
-         stars < 1 || stars > 5 || tooLong) return;
+      if (locked || busy || stars < 1 || stars > 5 || tooLong) return;
 
-      data.ratings.push({
-         id: "r" + now + "-" + booking.id,
-         tripId: trip.id, fromId: user.id, toId: driver.id, stars,
-         review: review.trim(), date: new Date(now).toISOString(), flagged: false, deleted: false
-      });
-      setSubmitted(true);
+      setBusy(true);
+      setError("");
+      const result = await api.request("POST", "/bookings/" + encodeURIComponent(booking.id) + "/rating", { stars, review });
+      setBusy(false);
+      if (result.ok) setSubmitted(true);
+      else {
+         setError(result.data.error);
+         if (result.status === 409) reload();
+      }
    }
 
    return <>
@@ -100,6 +83,7 @@ function RateDriver() {
                         : "This trip has no rating deadline."}
                   </>}
                </p>}
+               {error && <p className="rider-rate-card rider-rate-error-banner" role="alert">{error}</p>}
                {errorCount > 0 && <p className="rider-rate-card rider-rate-error-banner" role="alert">
                   Fix {errorCount} {errorCount === 1 ? "field" : "fields"} to submit your rating.
                </p>}
@@ -126,7 +110,7 @@ function RateDriver() {
                {!locked && <p className="rider-rate-card rider-rate-info">
                   Your rating is shown once {driver.name} rates you too or the seven-day window closes on {closeDate}, so neither side can retaliate.
                </p>}
-               <button className="rider-rate-primary" type="submit" disabled={locked}>Submit rating</button>
+               <button className="rider-rate-primary" type="submit" disabled={locked || busy}>Submit rating</button>
                <div className="rider-rate-links">
                   <Link to={reportLink(trip)}>Report a problem instead</Link>
                   <Link to={pastRides}>Not now</Link>
