@@ -60,6 +60,8 @@ After running `npm run seed`, you can sign in with these accounts. The password 
 | nawaf.h@kfupm.edu.sa | Email not verified |
 | rayan.f@kfupm.edu.sa | Suspended |
 | noura.admin@kfupm.edu.sa | Administrator (password `admin1234`), signs in at `/admin/sign-in` |
+| omar.admin@kfupm.edu.sa | Second administrator (password `admin1234`), for approving credit adjustments |
+| s202267890@kfupm.edu.sa | Hamad S., vehicle waiting for review |
 
 Refreshing the page signs you out, so use the links in the app to move between pages. Run `npm run seed` again to reset the database.
 
@@ -102,7 +104,7 @@ Form errors also list the problem with each field:
 
 ### Testing
 
-Postman collections are in `server/postman/`. Run `npm run seed` before each run, because the tests change the data.
+Postman collections are in `server/postman/`. Run `npm run seed` before each run, because the tests change the data. To run one from the terminal: `npx newman run server/postman/admin.json`.
 
 ### Accounts routes
 
@@ -218,23 +220,104 @@ Test them with `npx newman run server/postman/driver.json` after `npm run seed`.
 
 ### Admin routes
 
-These need an administrator account.
+Every admin route needs an administrator token (`POST /auth/admin/signin`). A rider or driver token gets `403`, no token gets `401`. Every action that changes data, and every trip an administrator opens, writes a row to the audit log.
 
-| Method | Route | Description |
-|---|---|---|
-| GET | /admin/dashboard | Get dashboard numbers |
-| GET | /admin/verifications | Get vehicles waiting for review |
-| PATCH | /admin/verifications/:userId | Approve or reject a vehicle |
-| GET | /admin/users, /admin/users/:id | Get users |
-| PATCH | /admin/users/:id/suspend | Suspend a user |
-| PATCH | /admin/users/:id/reactivate | Reactivate a user |
-| GET | /admin/trips, /admin/trips/:id | Get trips |
-| GET | /admin/reports, /admin/reports/:id | Get reports |
-| PATCH | /admin/reports/:id | Update a report |
-| PATCH | /admin/ratings/:id | Hide a rating |
-| POST | /admin/credits | Request a credit adjustment |
-| PATCH | /admin/credits/:id/approve | Approve a credit adjustment |
-| GET | /admin/audit | Get the audit log |
+| Method | Route | Body / query | Description |
+|---|---|---|---|
+| GET | /admin/dashboard | `?from=&to=` (YYYY-MM-DD, inside Term 261) | Dashboard numbers for a date range |
+| GET | /admin/counts | | Pending verifications, open reports and approvals (sidebar badges) |
+| GET | /admin/verifications | | Every submitted vehicle, oldest first |
+| GET | /admin/verifications/:userId | | One submission with the plate check |
+| PATCH | /admin/verifications/:userId | `decision` (`approve`/`reject`), `reason`, `note` | Approve or reject a vehicle |
+| GET | /admin/users | `?search=&status=&capability=` | Search and filter users |
+| GET | /admin/users/:id | | Activity, reports, credits and what a suspension would cancel |
+| GET | /admin/users/:id/credits | | Credit balance and full history |
+| PATCH | /admin/users/:id/suspend | `reason`, `duration` (`7`/`30`/`term`/`manual`), `reportId` (optional) | Suspend; cancels upcoming trips and bookings |
+| PATCH | /admin/users/:id/reactivate | `reason` | Reactivate |
+| GET | /admin/trips | `?status=&from=&to=&route=&driver=&page=` | Trips, 10 per page, newest first |
+| GET | /admin/trips/:id | | Trip, passengers and reports (writes an audit entry) |
+| PATCH | /admin/trips/:id/remove | `reason`, `note` | Remove a live trip; releases held credits |
+| POST | /admin/trips/:id/notes | `text` | Annotate a completed trip |
+| GET | /admin/reports | `?status=open\|escalated\|closed` | Reports, newest first |
+| GET | /admin/reports/:id | | Report, linked trip and both parties' histories |
+| PATCH | /admin/reports/:id | `outcome` (`dismiss`/`warn`/`escalate`), `note` | Decide a report (not one you are part of) |
+| GET | /admin/ratings | | Flagged ratings |
+| PATCH | /admin/ratings/:id | `reason` | Hide a flagged rating |
+| GET | /admin/credits | | Adjustments waiting for a second administrator |
+| POST | /admin/credits | `userId`, `amount` (whole number, not 0), `reason` | Adjust credits; above 5 waits for approval |
+| PATCH | /admin/credits/:id/approve | | Approve another administrator's adjustment |
+| PATCH | /admin/credits/:id/reject | `reason` | Reject another administrator's adjustment |
+| GET | /admin/audit | `?targetId=&page=` | Audit log, 50 per page, newest first |
+
+Admin errors: `400` invalid input, `403` not allowed (administrator target, your own report, your own adjustment), `404` not found, `409` the record already changed (already suspended, report already closed, trip already removed, adjustment already decided).
+
+A second administrator for testing the approval flow: `omar.admin@kfupm.edu.sa` (password `admin1234`).
+
+### Admin examples
+
+**Reject a vehicle:** `PATCH /admin/verifications/u21`
+
+```json
+{ "decision": "reject", "reason": "Plate does not match the vehicle", "note": "Please upload the right plate." }
+```
+
+`200 OK`
+
+```json
+{ "user": { "id": "u21", "name": "Omar B.", "vehicleStatus": "rejected", "rejectReason": "Plate does not match the vehicle — Please upload the right plate.", "...": "..." }, "message": "Rejected. Omar B. was notified with the steps to resubmit.", "auditId": "A-2003" }
+```
+
+`409 Conflict` if another administrator already decided it: `{ "error": "This submission is no longer pending." }`
+
+**Suspend a user:** `PATCH /admin/users/u3/suspend`
+
+```json
+{ "reason": "No-show three times this month.", "duration": "7" }
+```
+
+`200 OK`
+
+```json
+{ "user": { "id": "u3", "status": "suspended", "suspension": { "reason": "No-show three times this month.", "until": "2026-12-12", "adminId": "a1", "date": "2026-12-05T14:10:00.000Z" }, "...": "..." }, "message": "Majed O. suspended until Sat 12 Dec. 0 trips and 1 booking cancelled; held credits released; 2 people notified; audit entry A-2010 written.", "auditId": "A-2010" }
+```
+
+`400 Bad Request` if a field is missing:
+
+```json
+{ "error": "Choose a duration.", "fields": { "duration": "Choose a duration." } }
+```
+
+**Decide a report:** `PATCH /admin/reports/R-1001`
+
+```json
+{ "outcome": "warn", "note": "Please keep to the speed limit." }
+```
+
+`200 OK`
+
+```json
+{ "report": { "id": "R-1001", "status": "closed", "outcome": "Warn", "closedBy": "a1", "...": "..." }, "message": "R-1001 closed — outcome: Warn. Majed O. was told it was reviewed; Ahmed A. was notified of the warning. Audit entry A-2020 written.", "auditId": "A-2020" }
+```
+
+`403 Forbidden` on a report you filed: `{ "error": "You are part of this report, so you can't decide its outcome. Another administrator must review it." }`
+
+**Adjust credits:** `POST /admin/credits`
+
+```json
+{ "userId": "u3", "amount": 8, "reason": "Refund for a whole week of cancelled trips." }
+```
+
+`201 Created`. Above 5 credits nothing is applied until another administrator approves:
+
+```json
+{ "applied": false, "approval": { "id": "675a…", "userId": "u3", "amount": 8, "status": "pending", "requestedBy": "a1" }, "message": "Submitted for approval. Another administrator must approve +8 for Majed O. before it is applied.", "auditId": "A-2031" }
+```
+
+**Trips list:** `GET /admin/trips?status=completed&page=1`
+
+```json
+{ "trips": [ { "id": "t3", "departure": "2026-11-05T07:15", "origin": "Al-Rakah", "destination": "KFUPM Gate 2", "seats": 3, "seatsLeft": 2, "driverName": "Ahmed A.", "state": "completed", "reports": 3 } ], "total": 1, "page": 1, "pages": 1, "pageSize": 10 }
+```
 
 ### Examples
 

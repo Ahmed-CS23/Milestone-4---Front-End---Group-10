@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {Link, useNavigate} from "react-router-dom";
 import data from "../shared/data";
+import api from "../auth/api";
 import "../auth/SignIn.css";
 
 function AdminSignIn() {
@@ -10,6 +11,7 @@ function AdminSignIn() {
    const [errors, setErrors] = useState({});
    const [message, setMessage] = useState("");
    const [failedTries, setFailedTries] = useState(0);
+   const [submitting, setSubmitting] = useState(false);
 
    function handleChange(event) {
       const name = event.target.name;
@@ -17,12 +19,17 @@ function AdminSignIn() {
       setInputs(values => ({...values, [name]: value}));
    }
 
-   function handleSubmit(event) {
+   async function handleSubmit(event) {
       event.preventDefault();
 
-      // Locked after 5 failed tries
+      // Ignore a second click while the first request is still running
+      if (submitting) {
+         return;
+      }
+
+      // Locked after 5 wrong passwords (resets when the page is refreshed)
       if (failedTries >= 5) {
-         setMessage("Too many attempts. Try again in 15 minutes.");
+         setMessage("Too many attempts. Refresh the page and try again.");
          return;
       }
 
@@ -42,16 +49,23 @@ function AdminSignIn() {
          return;
       }
 
-      const found = data.users.find(e => e.role === "admin" && e.email.toLowerCase() === email);
+      setSubmitting(true);
+      const result = await api.request("POST", "/auth/admin/signin", { email: email, password: password });
+      setSubmitting(false);
 
-      if (!found || found.password !== password) {
-         setFailedTries(failedTries + 1);
-         setMessage("Email or password is incorrect.");
+      if (!result.ok) {
+         // Only a wrong email or password counts as a failed try (not "server is down")
+         if (result.status === 401) {
+            setFailedTries(tries => tries + 1);
+         }
+         setMessage(result.data.error);
+         return;
       }
-      else {
-         data.session.userId = found.id;
-         navigate("/admin");
-      }
+
+      data.session.userId = result.data.user.id;
+      data.session.token = result.data.token;
+      api.saveUser(result.data.user);   // AdminLayout reads the admin's name from here
+      navigate("/admin");
    }
 
    return (
@@ -79,7 +93,7 @@ function AdminSignIn() {
               onChange={handleChange} />
           {errors.password && <p className="auth-error">{errors.password}</p>}
 
-          <input type="submit" value="Sign in" />
+          <input type="submit" value={submitting ? "Signing in…" : "Sign in"} disabled={submitting} />
 
           <p className="auth-center">
              <Link to="/account/sign-in">Back to user sign-in</Link>

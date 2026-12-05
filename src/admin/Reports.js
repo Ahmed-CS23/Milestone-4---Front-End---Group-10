@@ -1,10 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import data from "../shared/data";
 import formatDate from "../auth/dates";
-import utils from "../driver/driverUtils";
 import AdminLayout from "./AdminLayout";
-import admin from "./adminData";
+import api from "../auth/api";
 import { Toast } from "./AdminUI";
 import "./Admin.css";
 import "./Reports.css";
@@ -14,8 +12,26 @@ function Reports() {
    const fromDetail = location.state || {};
    const [tab, setTab] = useState(fromDetail.tab || "open");
 
-   // Newest first
-   const all = data.reports.slice().sort((a, b) => b.date.localeCompare(a.date));
+   const [all, setAll] = useState(null);
+   const [error, setError] = useState("");
+
+   // GET /api/admin/reports (all tabs at once, newest first) so the tab counts stay right.
+   // Each report already has reporterName/reporterRole and subjectName/subjectRole.
+   useEffect(() => {
+      api.request("GET", "/admin/reports?status=all").then(result => {
+         if (result.ok) {
+            setAll(result.data.reports);
+         }
+         else {
+            setError(result.data.error);
+         }
+      });
+   }, []);
+
+   if (!all) {
+      return <AdminLayout title="Reports"><p>{error || "Loading…"}</p></AdminLayout>;
+   }
+
    // auth/Report.js uses "open"; "investigating" also counts as open
    const open = all.filter(r => r.status === "open" || r.status === "investigating");
    const escalated = all.filter(r => r.status === "escalated");
@@ -30,8 +46,8 @@ function Reports() {
    }
 
    // "Faisal A. (rider)"
-   function person(userId, tripId) {
-      return utils.getUserName(userId) + " (" + admin.roleText(userId, tripId) + ")";
+   function person(name, role) {
+      return name + " (" + role + ")";
    }
 
    return (
@@ -61,8 +77,8 @@ function Reports() {
                         <tr key={r.id}>
                            <td>{r.id}</td>
                            <td>{formatDate(r.date)}</td>
-                           <td>{person(r.reporterId, r.tripId)}</td>
-                           <td>{person(r.subjectId, r.tripId)}</td>
+                           <td>{person(r.reporterName, r.reporterRole)}</td>
+                           <td>{person(r.subjectName, r.subjectRole)}</td>
                            <td>{r.tripId ? r.tripId.toUpperCase() : "—"}</td>
                            <td>{r.category}</td>
                            {tab === "closed" && <td>{r.outcome}</td>}
@@ -81,7 +97,7 @@ function Reports() {
                      <strong>{r.id}</strong>
                      <span>{formatDate(r.date).slice(0, -5)}</span>
                   </div>
-                  <span>{r.category} · {utils.getUserName(r.reporterId)} → {utils.getUserName(r.subjectId)}</span>
+                  <span>{r.category} · {r.reporterName} → {r.subjectName}</span>
                   {r.tripId && <span className="admin-hint">Trip {r.tripId.toUpperCase()}</span>}
                </Link>
             ))}

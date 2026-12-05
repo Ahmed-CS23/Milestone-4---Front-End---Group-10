@@ -14,7 +14,10 @@ app.use("/api/users", require("./routes/users"));
 app.use("/api/notifications", require("./routes/notifications"));
 app.use("/api/messages", require("./routes/messages"));
 app.use("/api/reports", require("./routes/reports"));
+app.use("/api/admin", require("./routes/admin"));
 app.use("/api/driver", require("./routes/driver"));
+app.use("/api/credits", require("./routes/credits"));
+app.use("/api", require("./routes/rider"));
 
 app.use((req, res) => {
    res.status(404).json({ error: "Route not found." });

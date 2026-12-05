@@ -1,9 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import data from "../shared/data";
-import utils from "../driver/driverUtils";
 import AdminLayout from "./AdminLayout";
-import admin from "./adminData";
+import api from "../auth/api";
 import { Pill } from "./AdminUI";
 import "./Admin.css";
 import "./Users.css";
@@ -14,11 +12,26 @@ function Users() {
    const [status, setStatus] = useState("all");
    const [capability, setCapability] = useState("all");
 
-   const text = search.trim().toLowerCase();
-   const list = data.users.filter(u =>
-      (text === "" || u.name.toLowerCase().includes(text) || u.email.toLowerCase().includes(text)) &&
-      (status === "all" || admin.userStatus(u) === status) &&
-      (capability === "all" || admin.capabilityText(u) === capability));
+   const [list, setList] = useState(null);
+   const [error, setError] = useState("");
+
+   // The server filters. Runs again on every keystroke or filter change.
+   useEffect(() => {
+      const query = "?search=" + encodeURIComponent(search.trim()) +
+         "&status=" + encodeURIComponent(status) +
+         "&capability=" + encodeURIComponent(capability);   // "Rider · Driver" has spaces and a ·
+      api.request("GET", "/admin/users" + query).then(result => {
+         if (result.ok) {
+            setList(result.data.users);
+            setError("");
+         }
+         else {
+            setError(result.data.error);
+         }
+      });
+   }, [search, status, capability]);
+
+   const tones = { Active: "green", Suspended: "red", Unverified: "grey" };
 
    return (
       <AdminLayout title="Users">
@@ -48,9 +61,11 @@ function Users() {
             </div>
          </div>
 
-         {list.length === 0 && <p className="admin-muted">No users match.</p>}
+         {error && <p className="admin-error" role="alert">{error}</p>}
+         {!list && !error && <p className="admin-muted">Loading…</p>}
+         {list && list.length === 0 && <p className="admin-muted">No users match.</p>}
 
-         {list.length > 0 && (
+         {list && list.length > 0 && (
             <div className="admin-table-wrap">
                <table className="admin-table">
                   <thead>
@@ -61,10 +76,10 @@ function Users() {
                         <tr key={u.id}>
                            <td>{u.name}</td>
                            <td>{u.email}</td>
-                           <td>{admin.capabilityText(u)}</td>
-                           <td><Pill tone={admin.statusTone(u)}>{admin.userStatus(u)}</Pill></td>
-                           <td>{utils.getRatingValue(u.id) || "—"}</td>
-                           <td>{admin.joinedText(u)}</td>
+                           <td>{u.capability}</td>
+                           <td><Pill tone={tones[u.statusText]}>{u.statusText}</Pill></td>
+                           <td>{u.rating || "—"}</td>
+                           <td>{u.joined}</td>
                            <td><Link to={"/admin/users/" + u.id}>Open</Link></td>
                         </tr>
                      ))}
