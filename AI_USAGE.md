@@ -1,5 +1,5 @@
-## **AI Usage Declaration – SWE 363 Term Project** 
-PHASE5
+## **AI Usage Declaration – SWE 363 Term Project PHASE5** 
+
 Use this template by fill it in, and export it as PDF. See the <u>AI Usage Guidelines</u> for the rules. 
 
 ### **Part B – Individual Declarations** 
