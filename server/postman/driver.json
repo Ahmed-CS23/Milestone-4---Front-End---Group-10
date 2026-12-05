@@ -1,0 +1,1304 @@
+{
+  "info": {
+    "name": "UniRide Driver API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "riderToken",
+      "value": ""
+    },
+    {
+      "key": "riderToken2",
+      "value": ""
+    },
+    {
+      "key": "departure",
+      "value": ""
+    },
+    {
+      "key": "clash",
+      "value": ""
+    },
+    {
+      "key": "seriesA",
+      "value": ""
+    },
+    {
+      "key": "seriesB",
+      "value": ""
+    },
+    {
+      "key": "tripId",
+      "value": ""
+    },
+    {
+      "key": "bookingId",
+      "value": ""
+    },
+    {
+      "key": "bookingId2",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Reject my trips without sign-in",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/driver/trips",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const pad = n => String(n).padStart(2, \"0\");",
+              "const day = ms => { const d = new Date(Date.now() + ms); return d.getFullYear() + \"-\" + pad(d.getMonth() + 1) + \"-\" + pad(d.getDate()); };",
+              "pm.collectionVariables.set(\"departure\", day(3 * 864e5) + \"T10:00\");",
+              "pm.collectionVariables.set(\"clash\", day(3 * 864e5) + \"T10:30\");",
+              "pm.collectionVariables.set(\"seriesA\", day(4 * 864e5) + \"T07:15\");",
+              "pm.collectionVariables.set(\"seriesB\", day(5 * 864e5) + \"T07:15\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Error message\", () => pm.expect(pm.response.json().error).to.be.a(\"string\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in as Ahmed (driver)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/signin",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"ahmed.a@kfupm.edu.sa\",\n  \"password\": \"password123\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"token\", pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in as Faisal (rider)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/signin",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"faisal.a@kfupm.edu.sa\",\n  \"password\": \"password123\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"riderToken\", pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sign in as Majed (rider)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/signin",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"majed.o@kfupm.edu.sa\",\n  \"password\": \"password123\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"riderToken2\", pm.response.json().token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "My trips",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/driver/trips",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const trips = pm.response.json();",
+              "pm.test(\"Only my trips\", () => trips.forEach(t => pm.expect(t.driverId).to.eql(\"u2\")));",
+              "pm.test(\"Old seeded trips expired after 48 hours\", () => pm.expect(trips.find(t => t.id === \"t1\").status).to.eql(\"expired\"));",
+              "pm.test(\"Requests included\", () => pm.expect(trips[0].bookings).to.be.an(\"array\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse same origin and destination",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin\": \"Al-Rakah\",\n  \"destination\": \"Al-Rakah\",\n  \"pickup\": \"Pharmacy corner\",\n  \"departure\": \"{{departure}}\",\n  \"seats\": 2\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Field error\", () => pm.expect(pm.response.json().fields.destination).to.eql(\"Origin and destination must be different.\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse more seats than the car has",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin\": \"Al-Rakah\",\n  \"destination\": \"KFUPM Gate 2\",\n  \"departure\": \"{{departure}}\",\n  \"seats\": 9\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Seats field\", () => pm.expect(pm.response.json().fields.seats).to.include(\"between 1 and 4\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse a past departure",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin\": \"Al-Rakah\",\n  \"destination\": \"KFUPM Gate 2\",\n  \"departure\": \"2026-01-10T07:00\",\n  \"seats\": 2\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse a rider without an approved vehicle",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{riderToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin\": \"Al-Rakah\",\n  \"destination\": \"KFUPM Gate 2\",\n  \"departure\": \"{{departure}}\",\n  \"seats\": 1\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Post a trip",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin\": \"Al-Khobar\",\n  \"destination\": \"KFUPM Gate 2\",\n  \"pickup\": \"Rashid Mall\",\n  \"departure\": \"{{departure}}\",\n  \"seats\": 3,\n  \"note\": \"I leave on time.\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const trip = pm.response.json().trip;",
+              "pm.test(\"Open with all seats\", () => { pm.expect(trip.status).to.eql(\"open\"); pm.expect(trip.seatsLeft).to.eql(3); });",
+              "pm.collectionVariables.set(\"tripId\", trip.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse a trip within 60 minutes",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"origin\": \"Dammam\",\n  \"destination\": \"KFUPM Gate 2\",\n  \"departure\": \"{{clash}}\",\n  \"seats\": 2\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Clash explained\", () => pm.expect(pm.response.json().fields.conflict).to.include(\"within 60 minutes\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Faisal requests a seat",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/bookings",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{riderToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"tripId\": \"{{tripId}}\",\n  \"note\": \"Gate 2 please.\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set(\"bookingId\", body.id || (body.booking && body.booking.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Majed requests a seat",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/bookings",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{riderToken2}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"tripId\": \"{{tripId}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set(\"bookingId2\", body.id || (body.booking && body.booking.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trip details with requests",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/driver/trips/{{tripId}}",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Two pending requests with names\", () => { const b = pm.response.json().bookings.filter(x => x.status === \"pending\"); pm.expect(b.length).to.eql(2); pm.expect(b[0].riderName).to.be.a(\"string\"); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse trip details to another user",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/driver/trips/{{tripId}}",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{riderToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse accept by a rider",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/driver/bookings/{{bookingId}}/accept",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{riderToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Accept Faisal",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/driver/bookings/{{bookingId}}/accept",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"One seat taken\", () => pm.expect(pm.response.json().seatsLeft).to.eql(2));",
+              "pm.test(\"Accepted\", () => pm.expect(pm.response.json().booking.status).to.eql(\"accepted\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse accepting twice",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/driver/bookings/{{bookingId}}/accept",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Decline Majed with a reason",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/driver/bookings/{{bookingId2}}/decline",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"The car is full of bags this time.\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Reason saved\", () => pm.expect(pm.response.json().booking.declineReason).to.eql(\"The car is full of bags this time.\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse a reason over 200 characters",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/driver/bookings/{{bookingId2}}/decline",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse seats below accepted riders",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/driver/trips/{{tripId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"seats\": 0\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Edit the trip and notify the rider",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/driver/trips/{{tripId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"pickup\": \"KFUPM Gate 2 bus stop\",\n  \"seats\": 2\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const body = pm.response.json();",
+              "pm.test(\"One rider notified\", () => pm.expect(body.notified).to.eql(1));",
+              "pm.test(\"Change recorded\", () => pm.expect(body.trip.lastChange).to.include(\"pickup\"));",
+              "pm.test(\"Seats left updated\", () => pm.expect(body.trip.seatsLeft).to.eql(1));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse completion before departure",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips/{{tripId}}/complete",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"noShows\": []\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse rating riders on an open trip",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips/{{tripId}}/ratings",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ratings\": [\n    {\n      \"riderId\": \"u1\",\n      \"stars\": 5\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse rating after the 7-day window",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips/t3/ratings",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ratings\": [\n    {\n      \"riderId\": \"u1\",\n      \"stars\": 5\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Window closed\", () => pm.expect(pm.response.json().error).to.include(\"7-day\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse invalid stars",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/trips/t3/ratings",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ratings\": [\n    {\n      \"riderId\": \"u1\",\n      \"stars\": 6\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse a schedule row that ends before it starts",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/driver/schedule",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"schedule\": [\n    {\n      \"day\": \"Sun\",\n      \"start\": \"10:00\",\n      \"end\": \"09:00\",\n      \"course\": \"SWE 363\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Row explained\", () => pm.expect(pm.response.json().fields.row1).to.include(\"end after\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Save my class schedule",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/driver/schedule",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"schedule\": [\n    {\n      \"day\": \"Tue\",\n      \"start\": \"10:00\",\n      \"end\": \"11:15\",\n      \"course\": \"ISE 422\"\n    },\n    {\n      \"day\": \"Sun\",\n      \"start\": \"08:00\",\n      \"end\": \"09:15\",\n      \"course\": \"SWE 363\"\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Sorted by day\", () => pm.expect(pm.response.json().schedule[0].day).to.eql(\"Sun\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read my class schedule",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/driver/schedule",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Two classes\", () => pm.expect(pm.response.json().schedule.length).to.eql(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create recurring trips",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/recurring",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trips\": [\n    {\n      \"origin\": \"Al-Rakah\",\n      \"destination\": \"KFUPM Gate 2\",\n      \"pickup\": \"Pharmacy corner\",\n      \"departure\": \"{{seriesA}}\",\n      \"seats\": 3\n    },\n    {\n      \"origin\": \"Al-Rakah\",\n      \"destination\": \"KFUPM Gate 2\",\n      \"pickup\": \"Pharmacy corner\",\n      \"departure\": \"{{seriesB}}\",\n      \"seats\": 3\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test(\"Two trips in one series\", () => { pm.expect(body.count).to.eql(2); body.trips.forEach(t => pm.expect(t.seriesId).to.eql(body.seriesId)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse a series that clashes (nothing saved)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/recurring",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trips\": [\n    {\n      \"origin\": \"Al-Rakah\",\n      \"destination\": \"KFUPM Gate 2\",\n      \"pickup\": \"Pharmacy corner\",\n      \"departure\": \"{{seriesA}}\",\n      \"seats\": 3\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse trips after the end of the term",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/driver/recurring",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"trips\": [\n    {\n      \"origin\": \"Al-Rakah\",\n      \"destination\": \"KFUPM Gate 2\",\n      \"departure\": \"2027-01-10T07:15\",\n      \"seats\": 3\n    }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cancel the trip",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/driver/trips/{{tripId}}",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Accepted rider released\", () => pm.expect(pm.response.json().released).to.eql(1));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refuse cancelling twice",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/driver/trips/{{tripId}}",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing trip",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/driver/trips/no-such-trip",
+        "header": [],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
