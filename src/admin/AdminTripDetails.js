@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import data from "../shared/data";
 import formatDate from "../auth/dates";
 import utils from "../driver/driverUtils";
 import AdminLayout from "./AdminLayout";
-import admin from "./adminData";
+import api from "../auth/api";
 import { Toast, Pill, Modal } from "./AdminUI";
 import "./Admin.css";
 import "./AdminTrips.css";
@@ -23,96 +22,75 @@ const bookingTones = { accepted: "green", pending: "blue", completed: "green", d
 // WF-53a detail, WF-54 remove dialog, WF-54a removed, WF-54b completed: annotate only (FR-A3, FR-A4)
 function AdminTripDetails() {
    const { tripId } = useParams();
-   const trip = data.trips.find(t => t.id === tripId);
 
-   const [viewEntry, setViewEntry] = useState(null);
+   const [info, setInfo] = useState(null);   // { trip, bookings, reports, viewEntry }
+   const [loadError, setLoadError] = useState("");
    const [showRemove, setShowRemove] = useState(false);
    const [reason, setReason] = useState("");
    const [note, setNote] = useState("");
    const [annotation, setAnnotation] = useState("");
    const [errors, setErrors] = useState({});
    const [toast, setToast] = useState("");
+   const [refreshKey, setRefreshKey] = useState(0);
 
-   // Every trip opened is written to the audit log (FR-A3 step 4)
+   // GET /api/admin/trips/:id. The server writes the "Opened trip" audit entry itself (FR-A3 step 4)
+   // and returns it as viewEntry.
    useEffect(() => {
-      if (!trip || !admin.getAdmin()) {
-         return;
-      }
-      // In development React runs this twice, so reuse an entry written in the last 2 seconds
-      const recent = data.auditLog.find(a => a.action === "Opened trip" && a.targetId === trip.id &&
-          a.adminId === data.session.userId && Date.now() - new Date(a.date).getTime() < 2000);
-      setViewEntry(recent || admin.addAudit("Opened trip", trip.id, ""));
-   }, [tripId]);
+      api.request("GET", "/admin/trips/" + tripId).then(result => {
+         if (result.ok) {
+            setInfo(result.data);
+         }
+         else {
+            setLoadError(result.data.error);
+         }
+      });
+   }, [tripId, refreshKey]);
 
-   if (!trip) {
+   if (!info) {
       return (
           <AdminLayout title="Trips">
              <Link className="admin-back" to="/admin/trips">← Trips</Link>
-             <p className="admin-banner error">This trip was not found.</p>
+             {loadError ? <p className="admin-banner error">{loadError}</p> : <p>Loading…</p>}
           </AdminLayout>
       );
    }
 
-   const state = utils.getTripState(trip);
-   const bookings = data.bookings.filter(b => b.tripId === trip.id);
+   const trip = info.trip;
+   const viewEntry = info.viewEntry;
+   const state = trip.state;
+   const bookings = info.bookings;
    const accepted = bookings.filter(b => b.status === "accepted");
    const pending = bookings.filter(b => b.status === "pending");
-   const reports = data.reports.filter(r => r.tripId === trip.id);
+   const reports = info.reports;
    const canRemove = state === "open" || state === "full" || state === "awaiting";
-   const driverName = utils.getUserName(trip.driverId);
+   const driverName = trip.driverName;
 
-   // [3] Remove trip (FR-A4 steps 3–5)
-   function handleRemove() {
-      const newErrors = {};
-      if (reason === "") {
-         newErrors.reason = "Choose a reason for removing this trip.";
-      }
-      if (note.length > 500) {
-         newErrors.note = "Note must be 500 characters or fewer.";
-      }
-      setErrors(newErrors);
-      if (newErrors.reason || newErrors.note) {
+   // [3] Remove trip (FR-A4 steps 3–5). The server cancels bookings, notifies and audits.
+   async function handleRemove() {
+      const result = await api.request("PATCH", "/admin/trips/" + trip.id + "/remove", { reason: reason, note: note });
+      if (!result.ok) {
+         setErrors(result.data.fields || { reason: result.data.error });
          return;
       }
-
-      const message = "Removed by an administrator. Reason: " + reason + (note.trim() ? " — " + note.trim() : "");
-
-      // Cancelling the bookings releases the held credits (team rule: held = pending or accepted bookings)
-      const affected = accepted.concat(pending);
-      affected.forEach(b => {
-         b.status = "cancelled";
-         b.cancelledBy = "admin";
-         admin.notify(b.riderId, "changed", "Trip removed",
-             "The trip on " + utils.formatDeparture(trip.departure) + " was removed. " + message + ". Your held credit is back in your balance.", "/rider");
-      });
-      admin.notify(trip.driverId, "changed", "Trip removed",
-          "Your trip on " + utils.formatDeparture(trip.departure) + " was removed. " + message + ".", "/driver/trips");
-
-      const entry = admin.addAudit("Removed trip", trip.id, reason);
-      trip.status = "removed";
-      trip.seatsLeft = trip.seats;
-      trip.removal = { adminId: data.session.userId, reason: reason, note: note.trim(), auditId: entry.id };
-
       setShowRemove(false);
-      setToast("Trip removed. Driver and " + affected.length + (affected.length === 1 ? " rider" : " riders") +
-          " notified; held credits released; audit entry " + entry.id + " written.");
+      setErrors({});
+      setToast(result.data.message);
+      setRefreshKey(refreshKey + 1);
    }
 
    // WF-54b: completed trips can only be annotated (visible to administrators only)
-   function handleAnnotate() {
-      const text = annotation.trim();
-      if (text === "" || text.length > 500) {
-         setErrors({ annotation: text === "" ? "Write an annotation first." : "Annotation must be 500 characters or fewer." });
+   async function handleAnnotate() {
+      const result = await api.request("POST", "/admin/trips/" + trip.id + "/notes", { text: annotation });
+      if (!result.ok) {
+         // The server calls the field "text"
+         setErrors({ annotation: result.data.fields ? result.data.fields.text : result.data.error });
          return;
       }
       setErrors({});
-      if (!trip.adminNotes) {
-         trip.adminNotes = [];
-      }
-      trip.adminNotes.push({ adminId: data.session.userId, text: text, date: new Date().toISOString() });
-      admin.addAudit("Annotated trip", trip.id, text);
       setAnnotation("");
-      setToast("Annotation saved.");
+      setToast(result.data.message);
+      // Use the note the server returned instead of fetching the whole trip again
+      setInfo({ ...info, trip: { ...trip, adminNotes: trip.adminNotes.concat(result.data.note) } });
    }
 
    function closeRemove() {
@@ -133,11 +111,11 @@ function AdminTripDetails() {
       subLine = trip.origin + " → " + trip.destination + " · Driver " + driverName + " · " + travelled + " travelled, " + noShow + " did not travel";
    }
 
-   const removedBy = trip.removal ? utils.getUserName(trip.removal.adminId) : "";
-   const viewer = viewEntry ? utils.getUserName(viewEntry.adminId) : "";
+   const removedBy = trip.removal ? trip.removal.adminName : "";
+   const viewer = viewEntry ? viewEntry.adminName : "";
 
    return (
-       <AdminLayout title="Trips">
+       <AdminLayout title="Trips" refreshKey={refreshKey}>
           <Toast text={toast} />
           <Link className="admin-back" to="/admin/trips">← Trips</Link>
           <h2 className="admin-title">{trip.id.toUpperCase()} · {utils.formatDeparture(trip.departure)} {headerPill}</h2>
@@ -153,8 +131,8 @@ function AdminTripDetails() {
                  <p className="admin-banner info">ⓘ Completed trips can't be removed, only annotated.</p>
                  <section className="admin-panel trip-annotate">
                     <h2>Add annotation (visible to administrators only)</h2>
-                    {(trip.adminNotes || []).map((n, i) => (
-                        <p key={i} className="admin-hint">{utils.getUserName(n.adminId)} · {formatDate(n.date)}: {n.text}</p>
+                    {trip.adminNotes.map((n, i) => (
+                        <p key={i} className="admin-hint">{n.adminName} · {formatDate(n.date)}: {n.text}</p>
                     ))}
                     <textarea rows="3" value={annotation} onChange={e => setAnnotation(e.target.value)} aria-label="Annotation"></textarea>
                     {errors.annotation
@@ -184,7 +162,7 @@ function AdminTripDetails() {
                              <tbody>
                              {bookings.map(b => (
                                  <tr key={b.id}>
-                                    <td>{utils.getUserName(b.riderId)}</td>
+                                    <td>{b.riderName}</td>
                                     <td><Pill tone={bookingTones[b.status]}>{b.status.replace("_", "-")}</Pill></td>
                                     <td>{b.note || "—"}</td>
                                  </tr>
@@ -203,7 +181,7 @@ function AdminTripDetails() {
                    {reports.map(r => (
                        <Link key={r.id} className="trip-report" to={"/admin/reports/" + r.id}>
                           <strong>{r.id} · {r.category}</strong>
-                          <p>“{r.details}” — {utils.getUserName(r.reporterId)}</p>
+                          <p>“{r.details}” — {r.reporterName}</p>
                        </Link>
                    ))}
                 </section>
