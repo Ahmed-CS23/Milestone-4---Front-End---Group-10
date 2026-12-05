@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import data from "../shared/data";
 import NavBar from "../shared/NavBar";
 import DriverGuard from "./DriverGuard";
 import TopBar, { Pill } from "./DriverUI";
 import TripFields, { checkTrip } from "./TripForm";
 import utils from "./driverUtils";
+import { withDriverData, driverRequest } from "./driverApi";
 import "./Driver.css";
 import "./PostTrip.css";
 
@@ -14,6 +14,7 @@ function PostTrip() {
    const navigate = useNavigate();
    const [inputs, setInputs] = useState({ origin: "", destination: "", pickup: "", date: "", time: "", seats: "", note: "" });
    const [errors, setErrors] = useState({});
+   const [busy, setBusy] = useState(false);
    const user = utils.getSignedInUser();
 
    if (!user || user.vehicleStatus !== "approved") {
@@ -26,29 +27,33 @@ function PostTrip() {
       setInputs(values => ({...values, [name]: value}));
    }
 
-   function handleSubmit(event) {
+   async function handleSubmit(event) {
       event.preventDefault();
+      if (busy) {
+         return;
+      }
       const newErrors = checkTrip(inputs, user, null, 0);
       setErrors(newErrors);
       if (Object.keys(newErrors).length > 0) {
          return;
       }
 
-      const id = utils.newId("t");
-      data.trips.push({
-         id: id,
-         driverId: user.id,
+      setBusy(true);
+      const result = await driverRequest("POST", "/driver/trips", {
          origin: inputs.origin,
          destination: inputs.destination,
          pickup: inputs.pickup,
          departure: inputs.date + "T" + inputs.time,
          seats: Number(inputs.seats),
-         seatsLeft: Number(inputs.seats),
-         note: inputs.note.trim(),
-         status: "open"
+         note: inputs.note.trim()
       });
+      setBusy(false);
+      if (!result.ok) {
+         setErrors(result.data.fields || { conflict: result.data.error });
+         return;
+      }
       // WF-32b: open the new trip's page with a confirmation.
-      navigate("/driver/trips/" + id + "?msg=published");
+      navigate("/driver/trips/" + result.data.trip.id + "?msg=published");
    }
 
    const ready = inputs.date !== "" && inputs.time !== "";
@@ -62,7 +67,7 @@ function PostTrip() {
                <form className="driver-form" onSubmit={handleSubmit} noValidate>
                   <TripFields inputs={inputs} errors={errors} capacity={user.vehicle.capacity}
                      acceptedCount={0} verb="publish" onChange={handleChange} />
-                  <input type="submit" value="Publish trip" />
+                  <input type="submit" value={busy ? "Publishing…" : "Publish trip"} disabled={busy} />
                   <Link className="driver-center driver-strong" to="/driver">Cancel</Link>
                </form>
 
@@ -85,4 +90,4 @@ function PostTrip() {
    );
 }
 
-export default PostTrip;
+export default withDriverData(PostTrip);
