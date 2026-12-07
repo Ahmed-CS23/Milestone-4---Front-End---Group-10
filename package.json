@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "UniRide front-end prototype",
   "scripts": {
-    "start": "parcel src/index.html --open"
+    "start": "parcel src/index.html --open",
+    "build": "parcel build src/index.html --dist-dir dist --public-url / --no-source-maps"
   },
   "keywords": [],
   "author": "",

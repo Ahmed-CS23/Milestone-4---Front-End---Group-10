@@ -439,3 +439,35 @@ Back end: Express, Mongoose (MongoDB), bcryptjs, jsonwebtoken, dotenv, cors.
 | Asim Alghamdi | Rider pages and API |
 | Abdulaziz Abdulrazaq | Driver pages and API |
 | Bader Alghamdi | Admin pages and API |
+
+## Deployment (Phase 6)
+
+The app is deployed on **Vercel** with the database on **MongoDB Atlas**:
+
+- The React pages are built by Parcel (`npm run build`, minified, no source maps) and served from Vercel's CDN over HTTPS.
+- Every `/api/*` request runs the Express app as a Vercel serverless function (`api/index.js` loads `server/app.js`).
+- Local and other Node hosts still start the API with `npm start` inside `server/` (`server/server.js`).
+
+| Setting | Value |
+|---|---|
+| Install command | `npm ci && npm ci --prefix server --omit=dev` |
+| Build command | `npm run build && node server/seed/seedIfEmpty.js` |
+| Output directory | `dist` |
+| Health check | `GET /api/health` returns `{ "ok": true }` |
+
+`seedIfEmpty.js` loads the sample data only when the database has no users, so a redeploy never wipes data.
+
+### Environment variables (set on Vercel, never in the repo)
+
+| Variable | Value |
+|---|---|
+| `MONGODB_URI` or `MONGO_URI` | Atlas connection string (added by the Vercel MongoDB Atlas integration) |
+| `JWT_SECRET` | Optional. If it is missing, a stable secret is derived from the private connection string |
+| `CLIENT_URL` | Optional. Only needed if another site must call the API |
+| `TZ` | `Asia/Riyadh` is set in code, because trip times are stored as local Saudi times |
+
+### Security
+
+- HTTPS everywhere (Vercel certificate) with HSTS, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers (`vercel.json`).
+- The API adds Helmet headers, gzip compression, a 100 kB JSON body limit and no cross-site CORS access.
+- Passwords are hashed with bcrypt, routes check a signed JWT, and admin routes check the admin role.

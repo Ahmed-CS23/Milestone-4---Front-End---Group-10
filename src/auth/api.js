@@ -1,6 +1,7 @@
 import data from "../shared/data";
 
-const API_URL = "http://localhost:5000/api";
+// In the production build the API is served from the same origin as the pages.
+const API_URL = process.env.NODE_ENV === "production" ? "/api" : "http://localhost:5000/api";
 
 async function request(method, path, body) {
    const options = {
