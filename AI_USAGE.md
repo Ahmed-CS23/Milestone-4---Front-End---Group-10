@@ -213,3 +213,113 @@ We confirm that this declaration is complete and accurate. We take full responsi
 
 
 
+
+---
+
+## **AI Usage Declaration – SWE 363 Term Project PHASE 6 – Deployment**
+
+Live application: https://uniride-chi.vercel.app (front end on Vercel, API as a Vercel serverless function, database on MongoDB Atlas).
+
+### **Part B – Individual Declarations**
+
+_Each member completes one block and ticks one option._
+
+**Member: Abdulaziz Abdulrazaq – 202023120 – Deployment (Vercel and MongoDB Atlas)**
+
+[X] **Option 1 – I used AI tools in this milestone.**
+
+Tools and models: Claude (Claude Opus 5.5), by Anthropic, in the Claude desktop app (Cowork mode), one session on 7 Dec 2026 (C01).
+
+Purposes:
+
+- I asked Claude to prepare our app for deployment on Vercel with MongoDB Atlas, following the Phase 6 brief and rubric.
+- Claude split the Express app into server/app.js (the app) and server/server.js (local start), and added api/index.js so Vercel runs the API as a serverless function.
+- Claude changed server/config/db.js to reuse one database connection, and added server/config/env.js (reads MONGODB_URI from the Vercel Atlas integration, sets the Riyadh time zone, and makes a JWT secret from the private connection string when JWT_SECRET is not set).
+- Claude added security and speed settings: HTTPS redirect, Helmet, compression, a 100 kB body limit, no cross-site CORS, and HSTS, nosniff, X-Frame-Options and Referrer-Policy headers in vercel.json.
+- Claude added server/seed/seedIfEmpty.js, so the sample data loads on deploy only when the database is empty.
+- Claude changed src/auth/api.js to call /api in the production build, added the minified build script, and wrote the Deployment (Phase 6) section in the README.
+- Claude uploaded the commits to my fork, opened PR #34 and merged it after I approved, then set up the Vercel project and the free MongoDB Atlas database through the Vercel integration. I chose the platform, approved each account step and entered the GitHub verification code myself.
+- Claude checked the live site and drafted this declaration.
+
+Parts of the deliverable affected: api/index.js, server/app.js, server/server.js, server/config/db.js, server/config/env.js, server/seed/seedIfEmpty.js, server/seed/seed.js, server/package.json, server/package-lock.json, src/auth/api.js, package.json, vercel.json, README.md (Deployment section), AI_USAGE.md (this section).
+
+Usage Log IDs (Part C): C01
+
+No secret was pasted into the AI tool. The database connection string was created by the Vercel MongoDB Atlas integration and stays only in the Vercel environment variables; Claude never saw its value.
+
+I declare that the Usage Log and the attached evidence contain **all** of my AI use in this milestone, with complete and unedited conversations, and that I understand and can explain all AI-assisted content I contributed.
+
+Signature: Abdulaziz Abdulrazaq       Date: 7/12/2026
+
+**Member: Ahmed Alshareef – 202359090 –**
+
+[ ] **Option 1 – I used AI tools in this milestone.**
+
+Tools and models:
+
+Purposes:
+
+Parts of the deliverable affected:
+
+Usage Log IDs (Part C):
+
+[ ] **Option 2 – I did not use any AI tools in this milestone.**
+
+I declare that the Usage Log and the attached evidence contain **all** of my AI use in this milestone, with complete and unedited conversations, and that I understand and can explain all AI-assisted content I contributed.
+
+Signature:       Date:
+
+**Member: Asim Alghamdi – 202356250 –**
+
+[ ] **Option 1 – I used AI tools in this milestone.**
+
+Tools and models:
+
+Purposes:
+
+Parts of the deliverable affected:
+
+Usage Log IDs (Part C):
+
+[ ] **Option 2 – I did not use any AI tools in this milestone.**
+
+I declare that the Usage Log and the attached evidence contain **all** of my AI use in this milestone, with complete and unedited conversations, and that I understand and can explain all AI-assisted content I contributed.
+
+Signature:       Date:
+
+**Member: Bader Alghamdi – 202358650 –**
+
+[ ] **Option 1 – I used AI tools in this milestone.**
+
+Tools and models:
+
+Purposes:
+
+Parts of the deliverable affected:
+
+Usage Log IDs (Part C):
+
+[ ] **Option 2 – I did not use any AI tools in this milestone.**
+
+I declare that the Usage Log and the attached evidence contain **all** of my AI use in this milestone, with complete and unedited conversations, and that I understand and can explain all AI-assisted content I contributed.
+
+Signature:       Date:
+
+### **Part C – AI Usage Log**
+
+_One row per conversation (`C01`, `C02`, ...) or AI-generated artifact (`A01`, `A02`, ...)._
+
+| ID | Member | Tool (model) | Date(s) | Purpose | Part of deliverable affected | What you changed and how you verified it | Evidence file |
+|---|---|---|---|---|---|---|---|
+| C01 | Abdulaziz Abdulrazaq | Claude (Claude Opus 5.5), Claude desktop app, Cowork mode | 7/12/2026 | Prepare and run the deployment: serverless entry, app split, cached DB connection, env handling, security headers, seed-if-empty, production API URL, README Deployment section, PR #34, Vercel project and MongoDB Atlas setup | api/, server/app.js, server/server.js, server/config/, server/seed/, server/package.json, src/auth/api.js, package.json, vercel.json, README.md | I chose Vercel and Atlas and approved each step. Checks: local build and health check before upload; a size check of every uploaded file against the local copy; on the live site, /api/health returns {"ok":true}, a wrong sign-in returns 401 from the database, unknown API routes return a JSON 404, page routes load, security headers are present, and the build log shows the sample data loaded (7 users, 3 trips, 3 bookings). | C01-Abdulaziz-Claude-deployment.pdf (in Team 10 SWE 363-02 - Phase 6 - AI Evidence.zip) |
+
+### **Part D – Team Statement**
+
+We confirm that this declaration is complete and accurate. We take full responsibility for our submission, including AI-assisted parts, and understand that AI errors are not an excuse. We understand that a missing declaration results in a grade of zero, and that a false or incomplete declaration is an academic integrity violation.
+
+| Member name | KFUPM ID | Signature | Date |
+|---|---|---|---|
+| Ahmed Alshareef | 202359090 | | |
+| Abdulaziz Abdulrazaq | 202023120 | Abdulaziz Abdulrazaq | 7/12/2026 |
+| Asim Alghamdi | 202356250 | | |
+| Bader Alghamdi | 202358650 | | |
